@@ -4,7 +4,7 @@
  *
  * This is the one place the multi-agent architecture surfaces in the UI — the
  * point being that the user (and anyone being shown the app) can see a single
- * message fan out to a learning coach, a task assistant, and a meal planner.
+ * message fan out to a learning coach, a task assistant, and a job helper.
  */
 import { ActivityIndicator, Text, View } from 'react-native';
 import type { Skill } from '../types';
@@ -23,11 +23,11 @@ export const SKILL_META: Record<Skill, { label: string; emoji: string; chip: str
       chip: 'bg-sky-50 border-sky-200',
       text: 'text-sky-700',
     },
-    meal: {
-      label: 'Meal planner',
-      emoji: '🥗',
-      chip: 'bg-emerald-50 border-emerald-200',
-      text: 'text-emerald-700',
+    job: {
+      label: 'Job helper',
+      emoji: '💼',
+      chip: 'bg-indigo-50 border-indigo-200',
+      text: 'text-indigo-700',
     },
   };
 

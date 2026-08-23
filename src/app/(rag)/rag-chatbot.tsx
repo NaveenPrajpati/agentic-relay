@@ -730,7 +730,7 @@ export default function RagChatbotScreen() {
         </View>
         <View className="flex-1">
           <Text className="text-xs font-semibold text-gray-700">Explore other agents</Text>
-          <Text className="text-[10px] text-gray-400">Assistant, learning, tasks & meals</Text>
+          <Text className="text-[10px] text-gray-400">Assistant, learning, tasks & jobs</Text>
         </View>
         <ArrowRightIcon size={14} color="#9ca3af" />
       </TouchableOpacity>

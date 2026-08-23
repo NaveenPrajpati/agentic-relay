@@ -2,6 +2,8 @@ import { useColors, useTheme, useThemeSync } from '@/components/ui/theme';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { useLearningStore } from '@/features/learning/store';
 import { usePushNotifications } from '@/features/notifications/push';
+import { queryClient } from '@/services/queryClient';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -155,10 +157,15 @@ export default function MainLayout() {
   const scheme = useTheme((s) => s.scheme);
 
   return (
+    // Query cache outside the auth provider would outlive a sign-out; inside
+    // it, `logout` can clear it along with the rest of the session — see
+    // `AuthContext`.
     <AuthProvider>
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <RootNavigator />
-      <Toast />
+      <QueryClientProvider client={queryClient}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        <RootNavigator />
+        <Toast />
+      </QueryClientProvider>
     </AuthProvider>
   );
 }

@@ -42,7 +42,12 @@ const NAV_ITEMS: NavItem[] = [
         label: 'Personal Assistant',
         desc: 'Tasks, agenda & notes',
       },
-      { href: '/meal-planner', emoji: '🥗', label: 'Meal Planner', desc: 'Plan your weekly diet' },
+      {
+        href: '/job-helper',
+        emoji: '💼',
+        label: 'Job Helper',
+        desc: 'Openings, applications & resume',
+      },
     ],
   },
 ];

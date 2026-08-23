@@ -61,11 +61,27 @@ describe('the other agents', () => {
     );
   });
 
-  it('routes a meal plan to the approvals inbox, not the plan detail', () => {
-    // The plan is still a pending approval at this point — nothing is saved, so
-    // there is no plan id for a detail route to resolve.
-    expect(routeForNotification({ type: 'save_plan', week_start: '2026-08-17' })).toBe(
-      '/meal-planner/preferences'
+  it('routes a due-date reminder to the one task it names', () => {
+    expect(routeForNotification({ type: 'pa_task_due', taskId: 'abc123' })).toBe(
+      '/personal-assistant/task/abc123'
+    );
+  });
+
+  it('encodes a task id so it cannot add a path segment', () => {
+    expect(routeForNotification({ type: 'pa_task_due', taskId: 'a/b' })).toBe(
+      '/personal-assistant/task/a%2Fb'
+    );
+  });
+
+  it('falls back to the agenda when a reminder carries no task id', () => {
+    expect(routeForNotification({ type: 'pa_task_due' })).toBe('/personal-assistant/agenda');
+  });
+
+  it('routes a follow-up nudge to the application list, not one application', () => {
+    // The nudge names a count, not an id — several applications can have gone
+    // quiet at once, so there is no single detail route to resolve.
+    expect(routeForNotification({ type: 'job_followup', count: 3 })).toBe(
+      '/job-helper/applications'
     );
   });
 });

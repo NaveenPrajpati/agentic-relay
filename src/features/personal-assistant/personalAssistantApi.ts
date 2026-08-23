@@ -20,6 +20,7 @@ import type {
   TaskFilters,
   TaskPatch,
   TaskStats,
+  TriggerState,
 } from './types';
 
 // BASE_URL already ends with `/api`, so the feature root is `/api/personal-assistant`.
@@ -146,6 +147,12 @@ export async function updateTask(token: Token, id: string, patch: TaskPatch): Pr
 /** DELETE /tasks/{id} */
 export async function deleteTask(token: Token, id: string): Promise<void> {
   await apiClient(token).delete(`${PA}/tasks/${id}`);
+}
+
+/** GET /trigger — current digest schedule: on/off, the hour, and the next run. */
+export async function getTrigger(token: Token): Promise<TriggerState> {
+  const res = await apiClient(token).get(`${PA}/trigger`);
+  return res.data.result as TriggerState;
 }
 
 /** POST /toggle-trigger — flip the daily 8am digest. Returns the new enabled state. */

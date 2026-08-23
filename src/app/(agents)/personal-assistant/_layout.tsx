@@ -10,10 +10,21 @@ import { useEffect } from 'react';
 export default function PersonalAssistantLayout() {
   const { token } = useAuth();
   const setAuthToken = usePersonalAssistantStore((s) => s.setAuthToken);
+  const hydrateReminders = usePersonalAssistantStore((s) => s.hydrateReminders);
 
   useEffect(() => {
     setAuthToken(token);
   }, [token, setAuthToken]);
+
+  // Reads the saved reminders preference and re-schedules from the current task
+  // list. It runs here rather than on the settings screen because the OS drops
+  // pending local notifications on reinstall, and the due dates have moved on
+  // since whenever the switch was last touched — so the reconciliation has to
+  // happen on entering the feature, not on visiting the screen that owns the
+  // toggle. It no-ops when reminders are off.
+  useEffect(() => {
+    if (token) hydrateReminders();
+  }, [token, hydrateReminders]);
 
   return (
     <Stack screenOptions={{ headerShown: true, headerBackButtonDisplayMode: 'minimal' }}>
@@ -22,6 +33,7 @@ export default function PersonalAssistantLayout() {
       <Stack.Screen name="task/[id]" />
       <Stack.Screen name="agenda" />
       <Stack.Screen name="notes" />
+      <Stack.Screen name="memory" />
       <Stack.Screen name="settings" />
     </Stack>
   );

@@ -1,4 +1,7 @@
 import { clearLearningCache } from '@/features/learning/cache';
+import { clearPersonalAssistantCache } from '@/features/personal-assistant/cache';
+import { cancelAllTaskReminders } from '@/features/personal-assistant/reminders';
+import { queryClient } from '@/services/queryClient';
 import { BASE_URL, UserApis } from '@/services/api';
 import { setOnSessionExpired } from '@/services/http';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -126,18 +129,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await apiClient().post(UserApis.forgotPassword, { email });
   }, []);
 
-  const resetPassword = useCallback(
-    async (email: string, code: string, newPassword: string) => {
-      // Backend resets by emailed 6-digit code, returning a fresh session.
-      const res = await apiClient().post(UserApis.resetPassword, {
-        email,
-        code,
-        new_password: newPassword,
-      });
-      await saveSession(res.data.token, res.data.user, res.data.refresh_token);
-    },
-    []
-  );
+  const resetPassword = useCallback(async (email: string, code: string, newPassword: string) => {
+    // Backend resets by emailed 6-digit code, returning a fresh session.
+    const res = await apiClient().post(UserApis.resetPassword, {
+      email,
+      code,
+      new_password: newPassword,
+    });
+    await saveSession(res.data.token, res.data.user, res.data.refresh_token);
+  }, []);
 
   const verifyEmail = useCallback(
     async (email: string, code: string) => {
@@ -183,8 +183,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.multiRemove([TOKEN_KEY, REFRESH_KEY, USER_KEY]);
     // The learning cache holds this account's roadmaps and digests verbatim, so
     // it goes with the session — otherwise the next person to sign in on this
-    // device sees the last one's Today until the first fetch lands.
-    await clearLearningCache();
+    // device sees the last one's Today until the first fetch lands. The same
+    // goes for the assistant's chat thread, and for the reminders it has
+    // scheduled: a local notification outlives the session that created it, so
+    // it is cancelled here rather than left to announce a stranger's task.
+    await Promise.all([
+      clearLearningCache(),
+      clearPersonalAssistantCache(),
+      cancelAllTaskReminders(),
+    ]);
+    // Same rule for anything TanStack Query has cached: it is this account's
+    // server data, keyed by nothing that changes when the account does.
+    queryClient.clear();
     setToken(null);
     setRefreshToken(null);
     setUser(null);

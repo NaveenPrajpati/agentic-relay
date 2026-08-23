@@ -37,7 +37,7 @@ const STEP_LABELS: Record<string, string> = {
   route: 'Working out what you need…',
   learning_agent: 'Learning coach is working…',
   assistant_agent: 'Personal assistant is working…',
-  meal_agent: 'Meal planner is working…',
+  job_agent: 'Job helper is working…',
   finalize: 'Writing your reply…',
 };
 
@@ -45,7 +45,7 @@ const STEP_LABELS: Record<string, string> = {
 const NODE_SKILL: Record<string, Skill> = {
   learning_agent: 'learning',
   assistant_agent: 'assistant',
-  meal_agent: 'meal',
+  job_agent: 'job',
 };
 
 /** What to say while an approval card is on screen. */
@@ -53,8 +53,8 @@ function approvalPrompt(proposal: Proposal): string {
   switch (proposal.type) {
     case 'pa_delete_task':
       return 'Please confirm — this will permanently delete the following task(s).';
-    case 'supervisor_save_meal_plan':
-      return "Here's the plan I put together. Approve it and I'll save it to your week.";
+    case 'job_save_tailored_resume':
+      return "Here's what I would change. Nothing is saved until you approve it, and your original resume file stays as it is either way.";
     default:
       return "Here's the roadmap I drafted. Approve it and I'll save it and add the steps to your tasks.";
   }
@@ -231,7 +231,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
 
       if (response.status === 'needs_approval') {
         // A multi-skill turn can pause more than once (approve a roadmap, then
-        // the meal plan that follows it).
+        // the tailored resume that follows it).
         set((s) => ({
           pendingApproval: { ...response.proposal, threadId: response.thread_id },
           threadId: response.thread_id,

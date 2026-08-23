@@ -67,10 +67,23 @@ export function routeForNotification(data: unknown): string | null {
   // the same overdue/today/upcoming order the notification body lists them.
   if (type === 'pa_digest') return '/personal-assistant/agenda';
 
-  // A meal plan arrives as a *pending approval*, not a saved plan, so it can
-  // only be acted on from the approvals inbox on the preferences screen. The
-  // plan detail route wouldn't resolve — nothing has been saved yet.
-  if (type === 'save_plan') return '/meal-planner/preferences';
+  // A due-date reminder names exactly one task, so it opens that task rather
+  // than the list it sits in: the reminder is a prompt to finish, reschedule or
+  // drop it, and all three are on the detail screen. Unlike every other type
+  // here this one is raised on the device, by `personal-assistant/reminders`.
+  if (type === 'pa_task_due') {
+    const taskId = str(payload.taskId);
+    // Without an id there is no detail route to address; the agenda is the
+    // nearest screen that still contains the task the reminder was about.
+    return taskId
+      ? `/personal-assistant/task/${encodeURIComponent(taskId)}`
+      : '/personal-assistant/agenda';
+  }
+
+  // A follow-up nudge is about applications that have gone quiet, and the list
+  // is where they can be acted on — the notification names a count, not one
+  // application, so there is no single detail route to open.
+  if (type === 'job_followup') return '/job-helper/applications';
 
   return null;
 }

@@ -1,12 +1,28 @@
 /** Rich cards rendered inside assistant chat bubbles. */
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, Linking, Text, TouchableOpacity, View } from 'react-native';
 import type { AgendaBuckets, DeleteProposal, Note, ResearchResult, Task } from '../types';
 import { formatDue, PriorityChip, RecurrenceBadge } from './common';
 
+/**
+ * A task inside a chat card.
+ *
+ * Tappable, which it wasn't: the agent would answer "added — call the dentist,
+ * high priority" and the row it drew was a dead end. Everything you might want
+ * next — a due date, the details, deleting it — was two screens away through
+ * the nav bar, even though the task was right there on the line you were
+ * reading.
+ */
 function TaskLine({ task }: { task: Task }) {
+  const router = useRouter();
   const done = task.status === 'done';
   return (
-    <View className="mb-2 flex-row items-center gap-2">
+    <TouchableOpacity
+      onPress={() => router.push(`/personal-assistant/task/${task.id}` as any)}
+      className="mb-2 flex-row items-center gap-2"
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${task.title}`}>
       <Text className="text-sm">{done ? '✅' : '⬜️'}</Text>
       <Text
         className={`flex-1 text-sm ${done ? 'text-gray-400 line-through' : 'text-gray-800'}`}
@@ -16,7 +32,7 @@ function TaskLine({ task }: { task: Task }) {
       <RecurrenceBadge recurrence={task.recurrence} />
       {!!task.due_at && <Text className="text-xs text-gray-400">{formatDue(task.due_at)}</Text>}
       <PriorityChip priority={task.priority} />
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -146,12 +162,15 @@ export function SuggestionsCard({
 export function ApprovalCard({
   proposal,
   resolved,
+  expired,
   busy,
   onApprove,
   onReject,
 }: {
   proposal: DeleteProposal;
   resolved?: 'approved' | 'rejected';
+  /** Restored from disk after the paused run was already gone. */
+  expired?: boolean;
   busy: boolean;
   onApprove: () => void;
   onReject: () => void;
@@ -172,6 +191,14 @@ export function ApprovalCard({
         <View className="mt-3 rounded-lg bg-white/70 py-2">
           <Text className="text-center text-sm font-medium text-gray-600 capitalize">
             {resolved === 'approved' ? '✓ Deleted' : '✕ Kept'}
+          </Text>
+        </View>
+      ) : expired ? (
+        // The paused graph run this card belonged to is gone, so the buttons
+        // would only produce a 404. Say so instead of offering them.
+        <View className="mt-3 rounded-lg bg-white/70 px-3 py-2">
+          <Text className="text-center text-xs text-gray-500">
+            This confirmation expired — ask again to delete these.
           </Text>
         </View>
       ) : (

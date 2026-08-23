@@ -9,13 +9,14 @@
  * All network access is delegated to `personalAssistantApi` — no fetch here.
  */
 import { create } from 'zustand';
+import { loadRemindersEnabled, loadThread, saveRemindersEnabled, saveThread } from './cache';
 import * as api from './personalAssistantApi';
+import { ensureReminderPermission, syncTaskReminders } from './reminders';
 import type {
   Agenda,
   ChatMessage,
   DeleteProposal,
   Note,
-  PendingApproval,
   Priority,
   Task,
   TaskFilters,
@@ -43,8 +44,49 @@ const PA_STEP_LABELS: Record<string, string> = {
   breakdown_agent: 'Breaking it down…',
   synthesize: 'Wrapping up…',
 };
-const stepLabel = (node?: string): string =>
-  (node && PA_STEP_LABELS[node]) || 'Working…';
+const stepLabel = (node?: string): string => (node && PA_STEP_LABELS[node]) || 'Working…';
+
+/** Applies `change` to a task wherever it appears in the parent → children map,
+ *  leaving every other bucket referentially untouched. */
+const patchSubtasks = (
+  subtasks: Record<string, Task[]>,
+  id: string,
+  change: (task: Task) => Task
+): Record<string, Task[]> => {
+  let touched = false;
+  const next = Object.fromEntries(
+    Object.entries(subtasks).map(([parent, children]) => {
+      if (!children.some((t) => t.id === id)) return [parent, children];
+      touched = true;
+      return [parent, children.map((t) => (t.id === id ? change(t) : t))];
+    })
+  );
+  return touched ? next : subtasks;
+};
+
+/**
+ * The new due date `days` from *today*, for snoozing.
+ *
+ * Relative to today rather than to the existing due date, which is the whole
+ * point for the tasks people actually snooze: "tomorrow" on a task that went
+ * overdue last week means tomorrow, not eight days ago plus one.
+ *
+ * The time of day survives the move, so a 4pm task snoozed to tomorrow is due
+ * at 4pm. A task carrying no meaningful time — midnight, which is what a date
+ * extracted from "on Friday" looks like — gets 9am instead.
+ */
+const shiftDue = (from: string | undefined, days: number): string => {
+  const existing = from ? new Date(from) : null;
+  const valid = existing && !Number.isNaN(existing.getTime()) ? existing : null;
+  const next = new Date();
+  next.setDate(next.getDate() + days);
+  if (valid && (valid.getHours() !== 0 || valid.getMinutes() !== 0)) {
+    next.setHours(valid.getHours(), valid.getMinutes(), 0, 0);
+  } else {
+    next.setHours(9, 0, 0, 0);
+  }
+  return next.toISOString();
+};
 
 interface PAState {
   // ── auth ──
@@ -56,6 +98,10 @@ interface PAState {
   messages: ChatMessage[];
   chatLoading: boolean;
   pendingApproval: (DeleteProposal & { threadId: string }) | null;
+  /** False until the persisted thread has been read from disk (or found absent),
+   *  so the chat screen can tell "no conversation yet" from "not looked yet". */
+  chatHydrated: boolean;
+  hydrateChat: () => Promise<void>;
   sendMessage: (text: string) => Promise<void>;
   resolveApproval: (decision: 'approved' | 'rejected') => Promise<void>;
   newConversation: () => void;
@@ -68,7 +114,12 @@ interface PAState {
   /** Fetch a single task (for deep-linked detail) and upsert it into `tasks`. */
   loadTask: (id: string) => Promise<Task | null>;
   updateTask: (id: string, patch: TaskPatch) => Promise<void>;
-  completeTask: (id: string) => Promise<void>;
+  /** Flip a task between pending and done. Replaces the old one-way
+   *  `completeTask`: completing is reversible now — a task ticked off by
+   *  mistake used to need the agent to undo it. */
+  toggleTaskStatus: (id: string) => Promise<void>;
+  /** Move a task's due date to `days` from today, keeping its time of day. */
+  snoozeTask: (id: string, days: number) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
 
   subtasks: Record<string, Task[]>;
@@ -93,13 +144,14 @@ interface PAState {
   loadNotes: () => Promise<void>;
   addNote: (content: string, category?: string) => Promise<void>;
 
-  // ── settings / inbox ──
-  digestEnabled: boolean;
-  digestToggling: boolean;
-  toggleDigest: () => Promise<void>;
-  approvals: PendingApproval[];
-  approvalsLoading: boolean;
-  loadApprovals: () => Promise<void>;
+  // ── local due-date reminders ──
+  remindersEnabled: boolean;
+  remindersScheduled: number;
+  /** Reads the saved preference and brings scheduled reminders in line with it. */
+  hydrateReminders: () => Promise<void>;
+  /** Turn reminders on or off. Returns false when the OS permission was refused,
+   *  so the caller can leave the switch where the user found it. */
+  setRemindersEnabled: (enabled: boolean) => Promise<boolean>;
 }
 
 export const usePersonalAssistantStore = create<PAState>((set, get) => ({
@@ -112,6 +164,39 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
   messages: [],
   chatLoading: false,
   pendingApproval: null,
+  chatHydrated: false,
+
+  hydrateChat: async () => {
+    const stored = await loadThread();
+    if (!stored) {
+      set({ chatHydrated: true });
+      return;
+    }
+
+    set((s) => {
+      // A turn sent before the disk read finished is newer than anything here
+      // by definition, so a live conversation is never overwritten by a stale
+      // one. (AsyncStorage is a bridge round trip; the screen can beat it.)
+      if (s.messages.length > 0) return { chatHydrated: true };
+
+      // An unresolved approval cannot be resumed across a restart: the paused
+      // graph run lives in the server's checkpointer, and `POST /approve`
+      // answers 404 for a thread it can no longer find. Rendering the buttons
+      // anyway would offer an action guaranteed to fail, so the card comes back
+      // read-only and the user is told to ask again.
+      const messages = s.messages.length
+        ? s.messages
+        : stored.messages.map((m) => (m.approval && !m.resolved ? { ...m, expired: true } : m));
+
+      return {
+        chatHydrated: true,
+        threadId: stored.threadId,
+        messages,
+        // Same reasoning: nothing restored from disk is awaiting a decision.
+        pendingApproval: null,
+      };
+    });
+  },
 
   sendMessage: async (text) => {
     const { token, threadId } = get();
@@ -186,6 +271,13 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
               },
             ],
           }));
+          // A turn that changed the task list has already changed it server-side;
+          // refresh the views built from it so a task added in chat is present
+          // on Tasks and Agenda without a manual pull.
+          if (result?.todos?.length || result?.subtasks?.length) {
+            get().loadTasks();
+            get().loadStats();
+          }
           return;
         } else if (event.type === 'error') {
           throw new Error(event.message ?? 'Stream error');
@@ -199,6 +291,10 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
       }));
     } finally {
       set({ chatLoading: false });
+      // Written once per turn, at the only points the thread is settled. The
+      // progress bubbles in between are filtered out by `saveThread` anyway,
+      // and persisting each of them would be a disk write per graph node.
+      saveThread(get().threadId, get().messages);
     }
   },
 
@@ -242,11 +338,17 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
       }));
     } finally {
       set({ chatLoading: false });
+      saveThread(get().threadId, get().messages);
     }
   },
 
-  newConversation: () =>
-    set({ messages: [], threadId: genId(), pendingApproval: null, chatLoading: false }),
+  newConversation: () => {
+    const threadId = genId();
+    set({ messages: [], threadId, pendingApproval: null, chatLoading: false });
+    // Overwrite rather than leave the old thread on disk, or "New chat"
+    // would be undone by the next cold start.
+    saveThread(threadId, []);
+  },
 
   // ── tasks ──
   tasks: [],
@@ -257,6 +359,11 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
     try {
       const tasks = await api.getTasks(get().token, filters);
       set({ tasks });
+      // Reminders are reconciled from whatever list is in hand, but only when
+      // that list is a superset of the pending tasks. A load filtered to `done`
+      // or to one priority is a view, not the whole picture, and syncing from
+      // it would cancel reminders for everything outside the filter.
+      if (!filters.priority && filters.status !== 'done') syncReminders(tasks);
     } catch (e: any) {
       set({ tasksError: errMsg(e, 'Failed to load tasks.') });
     } finally {
@@ -284,40 +391,62 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
 
   updateTask: async (id, patch) => {
     const prev = get().tasks;
-    // Optimistic.
+    const prevSubtasks = get().subtasks;
+    // Optimistic, in both places a task can be on screen at once: the list and
+    // the subtask block of whichever parent it belongs to. Updating only
+    // `tasks` used to leave a subtask ticked off on the detail screen still
+    // showing as pending under its parent.
     set({
       tasks: prev.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      subtasks: patchSubtasks(prevSubtasks, id, (t) => ({ ...t, ...patch })),
     });
     try {
       const updated = await api.updateTask(get().token, id, patch);
-      set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? updated : t)) }));
+      set((s) => ({
+        tasks: s.tasks.map((t) => (t.id === id ? updated : t)),
+        subtasks: patchSubtasks(s.subtasks, id, () => updated),
+      }));
+      // A changed due date or status changes when — or whether — this task
+      // should announce itself.
+      if (patch.due_at !== undefined || patch.status) syncReminders(get().tasks);
     } catch (e: any) {
-      set({ tasks: prev }); // rollback
+      set({ tasks: prev, subtasks: prevSubtasks }); // rollback
       throw new Error(errMsg(e, 'Failed to update task.'));
     }
   },
 
-  completeTask: async (id) => {
-    const prev = get().tasks;
-    set({
-      tasks: prev.map((t) => (t.id === id ? { ...t, status: 'done' } : t)),
-    });
-    try {
-      const updated = await api.updateTask(get().token, id, { status: 'done' });
-      set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? updated : t)) }));
-    } catch (e: any) {
-      set({ tasks: prev });
-      throw new Error(errMsg(e, 'Failed to complete task.'));
-    }
+  toggleTaskStatus: async (id) => {
+    const current =
+      get().tasks.find((t) => t.id === id) ??
+      Object.values(get().subtasks)
+        .flat()
+        .find((t) => t.id === id);
+    if (!current) return;
+    await get().updateTask(id, { status: current.status === 'done' ? 'pending' : 'done' });
+  },
+
+  snoozeTask: async (id, days) => {
+    const current = get().tasks.find((t) => t.id === id);
+    await get().updateTask(id, { due_at: shiftDue(current?.due_at, days) });
   },
 
   deleteTask: async (id) => {
     const prev = get().tasks;
-    set({ tasks: prev.filter((t) => t.id !== id) }); // optimistic
+    const prevSubtasks = get().subtasks;
+    set({
+      tasks: prev.filter((t) => t.id !== id),
+      subtasks: Object.fromEntries(
+        Object.entries(prevSubtasks).map(([parent, children]) => [
+          parent,
+          children.filter((t) => t.id !== id),
+        ])
+      ),
+    }); // optimistic
     try {
       await api.deleteTask(get().token, id);
+      syncReminders(get().tasks);
     } catch (e: any) {
-      set({ tasks: prev }); // rollback
+      set({ tasks: prev, subtasks: prevSubtasks }); // rollback
       throw new Error(errMsg(e, 'Failed to delete task.'));
     }
   },
@@ -360,6 +489,9 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
     try {
       const agenda = await api.getAgenda(get().token);
       set({ agenda });
+      // The agenda *is* the pending set, bucketed — the exact list reminders
+      // are scheduled from, already fetched.
+      syncReminders(Object.values(agenda.buckets).flat());
     } catch (e: any) {
       set({ agendaError: errMsg(e, 'Failed to load agenda.') });
     } finally {
@@ -389,32 +521,64 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
     set((s) => ({ notes: [note, ...s.notes] }));
   },
 
-  // ── settings / inbox ──
-  digestEnabled: false,
-  digestToggling: false,
-  toggleDigest: async () => {
-    set({ digestToggling: true });
-    try {
-      const enabled = await api.toggleTrigger(get().token);
-      set({ digestEnabled: enabled });
-    } finally {
-      set({ digestToggling: false });
+  // The digest schedule and the approvals inbox used to live here. Both are
+  // server state that more than one screen reads, and the digest slice in
+  // particular was initialised to `false` and only ever changed by tapping the
+  // switch — so it reported the digest as off on every launch regardless of
+  // what the server held. They are TanStack Query hooks now; see `queries.ts`.
+
+  // ── local due-date reminders ──
+  remindersEnabled: false,
+  remindersScheduled: 0,
+
+  hydrateReminders: async () => {
+    const enabled = await loadRemindersEnabled();
+    set({ remindersEnabled: enabled });
+    // Re-scheduling on launch is what makes the preference survive more than
+    // the session that set it: the OS drops pending local notifications when
+    // the app is reinstalled, and the task list has moved on since anyway.
+    if (enabled) {
+      const tasks = get().tasks.length
+        ? get().tasks
+        : await api.getTasks(get().token, { status: 'pending' }).catch(() => []);
+      set({ remindersScheduled: await syncTaskReminders(tasks, true) });
     }
   },
-  approvals: [],
-  approvalsLoading: false,
-  loadApprovals: async () => {
-    set({ approvalsLoading: true });
-    try {
-      const approvals = await api.getApprovals(get().token);
-      set({ approvals });
-    } catch {
-      set({ approvals: [] });
-    } finally {
-      set({ approvalsLoading: false });
+
+  setRemindersEnabled: async (enabled) => {
+    if (enabled) {
+      const granted = await ensureReminderPermission();
+      // Refused at the OS level: there is nothing to turn on, and reporting
+      // success would leave a switch promising notifications that cannot
+      // arrive.
+      if (!granted) return false;
     }
+    set({ remindersEnabled: enabled });
+    await saveRemindersEnabled(enabled);
+
+    const tasks = get().tasks.length
+      ? get().tasks
+      : await api.getTasks(get().token, { status: 'pending' }).catch(() => []);
+    set({ remindersScheduled: await syncTaskReminders(tasks, enabled) });
+    return true;
   },
 }));
+
+/**
+ * Reconciles scheduled reminders with `tasks`, if the user has asked for them.
+ *
+ * Free-standing rather than a store action because every caller already holds
+ * the list — it is the thing that just changed — and because it must be safe to
+ * fire and forget: a reminder that fails to schedule is worth neither blocking
+ * a UI update nor surfacing an error for.
+ */
+function syncReminders(tasks: Task[]): void {
+  const { remindersEnabled } = usePersonalAssistantStore.getState();
+  if (!remindersEnabled) return;
+  syncTaskReminders(tasks, true)
+    .then((remindersScheduled) => usePersonalAssistantStore.setState({ remindersScheduled }))
+    .catch(() => {});
+}
 
 /** Re-exported helpers for screens. */
 export const priorities: Priority[] = ['low', 'medium', 'high'];

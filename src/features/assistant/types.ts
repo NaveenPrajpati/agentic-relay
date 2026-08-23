@@ -7,10 +7,10 @@
  * treats them uniformly, but surfaces which ones ran.
  */
 
-import type { MealSlot } from '@/features/meal-planner/types';
+import type { ResumeEdit } from '@/features/job-helper/types';
 import type { Task } from '@/features/personal-assistant/types';
 
-export type Skill = 'learning' | 'assistant' | 'meal';
+export type Skill = 'learning' | 'assistant' | 'job';
 
 // ─── skill results ───────────────────────────────────────────────────────────
 // Each skill node returns a compact summary rather than its full agent state,
@@ -48,18 +48,18 @@ export interface AssistantSummary {
   research?: { summary: string; key_points: string[]; sources: string[] };
 }
 
-export interface MealSummary {
+export interface JobSummary {
+  /** The job helper's graph writes its own prose, including download links. */
   summary?: string;
-  plan_status?: string;
-  plan_id?: string;
-  meals_saved?: number;
+  tailored_resume?: string;
+  resume_version_id?: string;
   error?: string;
 }
 
 export interface SkillResults {
   learning?: LearningSummary;
   assistant?: AssistantSummary;
-  meal?: MealSummary;
+  job?: JobSummary;
 }
 
 /** Terminal payload of a supervisor turn. */
@@ -71,13 +71,15 @@ export interface SupervisorResult {
   completed?: Skill[];
   results?: SkillResults;
   roadmapId?: string;
-  plan_id?: string;
+  /** Deep links the supervisor carries forward between turns on a thread. */
+  application_id?: string;
+  resume_id?: string;
 }
 
 // ─── approvals ───────────────────────────────────────────────────────────────
-// Any skill can pause the turn. The three proposal shapes come from three
-// different agents, so field names are not uniform — note `approvalId` on the
-// roadmap proposal vs `approval_id` on the others.
+// Any skill can pause the turn. The proposal shapes come from different agents,
+// so field names are not uniform — note `approvalId` on the roadmap proposal vs
+// `approval_id` on the others.
 
 export interface RoadmapTopic {
   id: string;
@@ -105,19 +107,29 @@ export interface DeleteTaskProposal {
   tasks: { id: string; title: string }[];
 }
 
-export interface MealPlanProposal {
-  type: 'supervisor_save_meal_plan';
+/**
+ * The job helper's gate: a resume rewritten for one posting.
+ *
+ * `edits` is the part the user acts on — before/after pairs they apply inside
+ * their own document, since the file they uploaded is never modified.
+ */
+export interface TailoredResumeProposal {
+  type: 'job_save_tailored_resume';
   approval_id: string;
-  week_start: string;
-  plan: MealSlot[];
+  application_id?: string;
+  company?: string | null;
+  role_title?: string | null;
+  changes?: string[];
+  keywords_added?: string[];
+  edits?: ResumeEdit[];
 }
 
-export type Proposal = RoadmapProposal | DeleteTaskProposal | MealPlanProposal;
+export type Proposal = RoadmapProposal | DeleteTaskProposal | TailoredResumeProposal;
 
 /** Which skill raised a given proposal — drives the card's colour and copy. */
 export function proposalSkill(proposal: Proposal): Skill {
   if (proposal.type === 'pa_delete_task') return 'assistant';
-  if (proposal.type === 'supervisor_save_meal_plan') return 'meal';
+  if (proposal.type === 'job_save_tailored_resume') return 'job';
   return 'learning';
 }
 
@@ -163,7 +175,7 @@ export interface PendingApproval {
   status?: string;
   created_at?: string;
   tasks?: { id: string; title: string }[];
-  plan?: MealSlot[];
+  changes?: string[];
   [key: string]: unknown;
 }
 
@@ -187,4 +199,4 @@ export interface ChatMessage {
 }
 
 /** Re-exported so cards can render task rows without importing across features. */
-export type { MealSlot, Task };
+export type { ResumeEdit, Task };

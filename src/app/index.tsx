@@ -19,11 +19,11 @@ const FEATURED = {
   emoji: '✨',
   title: 'Assistant',
   tag: 'One chat, every skill',
-  desc: 'Ask for anything and the right specialist picks it up — a study roadmap, your task list, or a week of meals. Some requests use more than one, and you approve anything that changes your data before it happens.',
+  desc: 'Ask for anything and the right specialist picks it up — a study roadmap, your task list, or a job you are applying to. Some requests use more than one, and you approve anything that changes your data before it happens.',
   skills: [
     { emoji: '🎓', label: 'Learning coach' },
     { emoji: '🪄', label: 'Personal assistant' },
-    { emoji: '🥗', label: 'Meal planner' },
+    { emoji: '💼', label: 'Job helper' },
   ],
 } as const;
 
@@ -66,14 +66,14 @@ const SKILLS = [
     bar: 'bg-sky-500',
   },
   {
-    href: '/meal-planner',
-    emoji: '🥗',
-    title: 'Meal Planner',
-    tag: 'Plan your week',
-    desc: 'Generate a week of meals around your diet, allergies and dislikes, log what you actually ate, and turn the plan into a consolidated grocery list.',
-    iconBg: 'bg-emerald-100',
-    btnBg: 'bg-emerald-600',
-    bar: 'bg-emerald-500',
+    href: '/job-helper',
+    emoji: '💼',
+    title: 'Job Helper',
+    tag: 'Land the role',
+    desc: 'Search openings, track what you have applied to, and see honestly how your resume matches a posting. Tailoring suggests changes you apply in your own document — your file is never rewritten.',
+    iconBg: 'bg-indigo-100',
+    btnBg: 'bg-indigo-600',
+    bar: 'bg-indigo-500',
   },
 ] as const;
 
@@ -122,8 +122,8 @@ export default function LandingScreen() {
             <Text
               className={`mt-2 leading-relaxed text-gray-600 ${isGrid ? 'max-w-xl text-base' : 'text-base'}`}>
               Two ways in: chat with your own documents, or use the Assistant — one conversation
-              that routes to a learning coach, a task manager, and a meal planner, and asks before
-              it changes anything.
+              that routes to a learning coach, a task manager, and a job helper, and asks before it
+              changes anything.
             </Text>
           </View>
         </View>

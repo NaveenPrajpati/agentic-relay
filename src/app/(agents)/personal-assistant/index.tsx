@@ -10,7 +10,7 @@ import {
 import { usePersonalAssistantStore } from '@/features/personal-assistant/store';
 import type { ChatMessage } from '@/features/personal-assistant/types';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -36,6 +36,7 @@ const NAV: { label: string; href: string }[] = [
   { label: 'Tasks', href: '/personal-assistant/tasks' },
   { label: 'Agenda', href: '/personal-assistant/agenda' },
   { label: 'Notes', href: '/personal-assistant/notes' },
+  { label: 'What I know', href: '/personal-assistant/memory' },
   { label: 'Settings', href: '/personal-assistant/settings' },
 ];
 
@@ -84,6 +85,7 @@ function Bubble({
           <ApprovalCard
             proposal={msg.approval}
             resolved={msg.resolved}
+            expired={msg.expired}
             busy={busy}
             onApprove={onApprove}
             onReject={onReject}
@@ -120,8 +122,23 @@ export default function AssistantChatScreen() {
   const isMobile = width <= 500;
   const headerHeight = Platform.OS === 'ios' && isMobile ? insets.top + 44 : 0;
 
-  const { messages, chatLoading, pendingApproval, sendMessage, resolveApproval, newConversation } =
-    usePersonalAssistantStore();
+  const {
+    messages,
+    chatLoading,
+    pendingApproval,
+    chatHydrated,
+    hydrateChat,
+    sendMessage,
+    resolveApproval,
+    newConversation,
+  } = usePersonalAssistantStore();
+
+  // The last conversation, and — the part that matters to the agent — the
+  // `thread_id` it was held under, so a follow-up after a restart still has the
+  // history the graph resolves "that one" against.
+  useEffect(() => {
+    if (!chatHydrated) hydrateChat();
+  }, [chatHydrated, hydrateChat]);
 
   const send = (text: string) => {
     const t = text.trim();
@@ -176,7 +193,9 @@ export default function AssistantChatScreen() {
             width: '100%',
             alignSelf: 'center',
           }}>
-          {messages.length === 0 && (
+          {/* Held until the disk read settles, or the starters flash up for a
+              frame and are replaced by a restored conversation. */}
+          {messages.length === 0 && chatHydrated && (
             <View className="py-10">
               <View className="mb-6 items-center">
                 <Text className="mb-2 text-5xl">🪄</Text>

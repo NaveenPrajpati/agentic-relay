@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -21,21 +22,32 @@ export default function NotesScreen() {
   const [category, setCategory] = useState('');
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     loadNotes();
   }, []);
 
+  /**
+   * Notes accumulate — the backend keeps the last hundred — and they are what
+   * the assistant answers "what do you know about me" from. Past a screenful,
+   * finding the one you half-remember by scrolling categories is the only
+   * option there was.
+   */
   const grouped = useMemo(() => {
+    const q = query.trim().toLowerCase();
     const map = new Map<string, Note[]>();
     for (const n of notes) {
       const key = n.category?.trim() || UNCATEGORIZED;
+      if (q && !n.content.toLowerCase().includes(q) && !key.toLowerCase().includes(q)) {
+        continue;
+      }
       const arr = map.get(key) ?? [];
       arr.push(n);
       map.set(key, arr);
     }
     return Array.from(map.entries());
-  }, [notes]);
+  }, [notes, query]);
 
   const handleAdd = async () => {
     if (!content.trim() || adding) return;
@@ -64,7 +76,12 @@ export default function NotesScreen() {
         </Text>
       </View>
 
-      <ScrollView className="flex-1 p-4" contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView
+        className="flex-1 p-4"
+        contentContainerStyle={{ paddingBottom: 32 }}
+        refreshControl={
+          <RefreshControl refreshing={notesLoading && notes.length > 0} onRefresh={loadNotes} />
+        }>
         {/* Add note */}
         <View className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
           <TextInput
@@ -102,9 +119,32 @@ export default function NotesScreen() {
           </TouchableOpacity>
         </View>
 
+        {notes.length > 0 && (
+          <TextInput
+            className="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-800"
+            placeholder="Search what I know…"
+            placeholderTextColor="#9ca3af"
+            value={query}
+            onChangeText={setQuery}
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            accessibilityLabel="Search notes"
+          />
+        )}
+
         {notesLoading && notes.length === 0 && (
           <View className="items-center py-10">
             <ActivityIndicator size="large" />
+          </View>
+        )}
+
+        {notes.length > 0 && grouped.length === 0 && (
+          <View className="items-center rounded-xl border border-dashed border-gray-300 bg-white p-10">
+            <Text className="mb-2 text-4xl">🔍</Text>
+            <Text className="text-base font-semibold text-gray-900">No matches</Text>
+            <Text className="mt-1 text-center text-sm text-gray-500">
+              Nothing remembered matches “{query.trim()}”.
+            </Text>
           </View>
         )}
 

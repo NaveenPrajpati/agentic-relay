@@ -18,6 +18,14 @@ export interface Task {
   status: TaskStatus;
   created_at: string;
   updated_at: string;
+  /**
+   * Provenance, set when another agent created this task on the PA's behalf
+   * (`server/app/agents/personal_assistant/service.py`): the originating agent
+   * and its own id for the thing the task came from. Absent for tasks the user
+   * asked the PA for directly.
+   */
+  source?: string;
+  source_ref?: string;
 }
 
 export interface Note {
@@ -26,9 +34,19 @@ export interface Note {
   created_at: string;
 }
 
+/**
+ * One entry from `GET /memory` — the user's whole learned-facts document,
+ * flattened to key/value pairs.
+ *
+ * `value` is deliberately `unknown` rather than `string`: the endpoint returns
+ * every field `memory_store.get_profile` holds, and those are a mix of strings
+ * (`communication_style`), string lists (`priorities`, and the completed/
+ * research histories the PA appends to) and objects (`pa_notes`). Typing it as
+ * a string was a claim nothing upheld.
+ */
 export interface MemoryItem {
   key: string;
-  value: string;
+  value: unknown;
 }
 
 /** Agenda buckets — the shape embedded in both /tasks/agenda and AgentResult.agenda. */
@@ -103,22 +121,65 @@ export interface StreamEvent {
   [key: string]: unknown;
 }
 
-/** Loosely-typed: GET /approve returns a mix of digests and pending delete approvals. */
+/**
+ * One row from `GET /approve` — a mix of daily digests and pending delete
+ * approvals, both of which are rows in the shared `approvals` collection.
+ *
+ * These field names are the ones `approval_store.to_legacy` actually projects.
+ * The previous shape guessed at `type`, `title` and a top-level `tasks`, none
+ * of which the server has ever sent: the real discriminator is `action_type`
+ * and the real content is nested under `payload`. Every read of the old fields
+ * was therefore undefined, which is why the settings inbox rendered every row —
+ * digests included — as the fallback string "Pending item".
+ */
 export interface PendingApproval {
-  id?: string;
+  id: string;
+  user_id?: string;
   thread_id?: string;
-  type?: string;
-  title?: string;
+  action_type?: 'pa_digest' | 'pa_delete_task' | string;
+  payload?: DigestPayload | DeleteApprovalPayload | Record<string, unknown>;
   status?: string;
   created_at?: string;
+  resolved_at?: string | null;
+}
+
+/** `payload` of a `pa_digest` row, as written by `personal_assistant/triggers.py`. */
+export interface DigestPayload {
+  /** The composed one-line summary — the same text the push notification carried. */
+  digest?: string;
+  generated_at?: string;
+  pending_count?: number;
+  counts?: Partial<AgendaCounts>;
+  /** Snapshot of the pending tasks at the moment the digest ran. */
+  tasks?: Task[];
+}
+
+/** `payload` of a `pa_delete_task` row. */
+export interface DeleteApprovalPayload {
   tasks?: { id: string; title: string }[];
-  [key: string]: unknown;
+}
+
+/** State of the daily digest schedule, from `GET /trigger`. */
+export interface TriggerState {
+  enabled: boolean;
+  schedule_hour: number;
+  timezone: string;
+  /** Null when the digest is off — nothing to count down to. */
+  next_run_at: string | null;
+  last_run_at: string | null;
 }
 
 export interface TaskFilters {
   status?: TaskStatus;
   priority?: Priority;
 }
+
+/**
+ * How the task list is ordered. The server only ever sorts by `created_at`
+ * descending, so every other order is applied client-side over the full list it
+ * returns — see `sortTasks` in `components/common`.
+ */
+export type SortKey = 'created' | 'due' | 'priority';
 
 export type TaskPatch = Partial<Pick<Task, 'title' | 'details' | 'priority' | 'due_at' | 'status'>>;
 
@@ -134,6 +195,12 @@ export interface ChatMessage {
   approval?: DeleteProposal;
   /** Set once a HITL approval has been resolved, to lock the card. */
   resolved?: 'approved' | 'rejected';
+  /**
+   * An approval restored from disk whose paused graph run no longer exists.
+   * The card is rendered read-only rather than offering buttons that would
+   * fail — see `hydrateChat` in the store.
+   */
+  expired?: boolean;
   isError?: boolean;
   /** True while a transient progress bubble is streaming step updates. */
   streaming?: boolean;

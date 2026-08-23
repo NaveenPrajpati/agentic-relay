@@ -2,9 +2,9 @@
  * The unified assistant: one conversation over all three agents.
  *
  * A message here is routed by the supervisor to whichever skills can serve it,
- * so the same chat can build a study roadmap, add tasks, and plan a week of
- * meals — including turns that use two skills at once. Replies stream in token
- * by token, and any skill can pause the turn for approval without the user
+ * so the same chat can build a study roadmap, add tasks, and tailor a resume for
+ * a posting — including turns that use two skills at once. Replies stream in
+ * token by token, and any skill can pause the turn for approval without the user
  * leaving the thread.
  */
 import ScreenHeader from '@/components/ui/ScreenHeader';
@@ -32,10 +32,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const STARTERS: { text: string; skills: Skill[] }[] = [
   { text: 'I want to learn Rust — build me a study roadmap', skills: ['learning'] },
   { text: "What's on my agenda today?", skills: ['assistant'] },
-  { text: 'Plan a high-protein vegetarian week of meals', skills: ['meal'] },
+  { text: "Here's a job description — am I a fit?", skills: ['job'] },
   {
-    text: 'Plan my meals for next week and add the shopping to my tasks',
-    skills: ['meal', 'assistant'],
+    text: 'Tailor my resume for that role and add a follow-up to my tasks',
+    skills: ['job', 'assistant'],
   },
 ];
 
@@ -132,7 +132,10 @@ export default function UnifiedAssistantScreen() {
     sendMessage(t);
   };
 
-  const mealDown = skills?.meal && !skills.meal.available;
+  // The job helper reaches its tools over MCP, so it is the one skill that can
+  // be reachable-but-toolless. The banner says which capability is degraded
+  // rather than implying the whole assistant is down.
+  const jobDown = skills?.job && !skills.job.available;
 
   return (
     <View className="bg-bg flex-1">
@@ -182,9 +185,9 @@ export default function UnifiedAssistantScreen() {
             );
           })}
         </View>
-        {mealDown && (
+        {jobDown && (
           <Text className="mt-2 text-xs text-amber-600">
-            The meal planner is unreachable right now — the other skills still work.
+            The job helper is unreachable right now — the other skills still work.
           </Text>
         )}
       </ScreenHeader>
@@ -213,7 +216,7 @@ export default function UnifiedAssistantScreen() {
                 <Text className="mb-1 text-base font-semibold text-gray-700">Ask me anything</Text>
                 <Text className="text-center text-sm leading-relaxed text-gray-400">
                   {
-                    "I'll bring in whichever skill fits — studying, your\ntasks, or your meals. Some questions use more than one."
+                    "I'll bring in whichever skill fits — studying, your\ntasks, or your job search. Some questions use more than one."
                   }
                 </Text>
               </View>

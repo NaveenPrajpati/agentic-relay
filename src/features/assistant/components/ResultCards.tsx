@@ -8,7 +8,7 @@
  */
 import { useRouter } from 'expo-router';
 import { Linking, Text, TouchableOpacity, View } from 'react-native';
-import type { AssistantSummary, LearningSummary, MealSummary, SkillResults } from '../types';
+import type { AssistantSummary, JobSummary, LearningSummary, SkillResults } from '../types';
 
 function CardShell({
   title,
@@ -29,7 +29,15 @@ function CardShell({
   );
 }
 
-function LinkButton({ label, onPress, tone }: { label: string; onPress: () => void; tone: string }) {
+function LinkButton({
+  label,
+  onPress,
+  tone,
+}: {
+  label: string;
+  onPress: () => void;
+  tone: string;
+}) {
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -44,8 +52,7 @@ function LinkButton({ label, onPress, tone }: { label: string; onPress: () => vo
 function LearningCard({ data }: { data: LearningSummary }) {
   const router = useRouter();
   const progress = data.progress;
-  const hasBody =
-    data.roadmap_title || progress || data.resources?.length || data.quiz_questions;
+  const hasBody = data.roadmap_title || progress || data.resources?.length || data.quiz_questions;
   if (!hasBody) return null;
 
   return (
@@ -191,7 +198,14 @@ function AssistantCard({ data }: { data: AssistantSummary }) {
   );
 }
 
-function MealCard({ data }: { data: MealSummary }) {
+/**
+ * The job helper's card.
+ *
+ * Its prose already lives in the reply bubble — the graph's own finalizer writes
+ * it — so this card exists only for what prose cannot do: a way through to the
+ * saved version, and to the applications behind it.
+ */
+function JobCard({ data }: { data: JobSummary }) {
   const router = useRouter();
   if (data.error) {
     return (
@@ -200,25 +214,32 @@ function MealCard({ data }: { data: MealSummary }) {
       </View>
     );
   }
-  if (!data.plan_id) return null;
+
+  const saved = data.tailored_resume === 'approved and saved' && data.resume_version_id;
+  const rejected = data.tailored_resume === 'rejected by user';
+  if (!saved && !rejected) return null;
 
   return (
-    <CardShell title="Meal plan" tint="text-emerald-600" border="border-emerald-100">
+    <CardShell title="Resume" tint="text-indigo-600" border="border-indigo-100">
       <Text className="text-sm text-gray-700">
-        {data.meals_saved ? `${data.meals_saved} meals saved` : 'Plan updated'}
+        {saved
+          ? 'Saved as a new version — your original file is untouched.'
+          : 'Nothing was saved — your resume is unchanged.'}
       </Text>
-      <View className="flex-row gap-2">
-        <LinkButton
-          label="View plan"
-          tone="bg-emerald-600"
-          onPress={() => router.push(`/meal-planner/plan/${data.plan_id}` as any)}
-        />
-        <LinkButton
-          label="Grocery list"
-          tone="bg-gray-700"
-          onPress={() => router.push(`/meal-planner/grocery/${data.plan_id}` as any)}
-        />
-      </View>
+      {saved && (
+        <View className="flex-row gap-2">
+          <LinkButton
+            label="Your resumes"
+            tone="bg-indigo-600"
+            onPress={() => router.push('/job-helper/resume' as any)}
+          />
+          <LinkButton
+            label="Applications"
+            tone="bg-gray-700"
+            onPress={() => router.push('/job-helper/applications' as any)}
+          />
+        </View>
+      )}
     </CardShell>
   );
 }
@@ -229,7 +250,7 @@ export default function ResultCards({ results }: { results?: SkillResults }) {
     <View className="w-full max-w-md gap-2">
       {!!results.learning && <LearningCard data={results.learning} />}
       {!!results.assistant && <AssistantCard data={results.assistant} />}
-      {!!results.meal && <MealCard data={results.meal} />}
+      {!!results.job && <JobCard data={results.job} />}
     </View>
   );
 }

@@ -1,20 +1,22 @@
-import {
-  PriorityChip,
-  RecurrenceBadge,
-  formatDue,
-  isOverdue,
-} from '@/features/personal-assistant/components/common';
+import { matchesQuery, sortTasks } from '@/features/personal-assistant/components/common';
+import TaskRow from '@/features/personal-assistant/components/TaskRow';
 import { priorities, usePersonalAssistantStore } from '@/features/personal-assistant/store';
-import type { Priority, TaskStatus } from '@/features/personal-assistant/types';
+import type { Priority, SortKey, TaskStatus } from '@/features/personal-assistant/types';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 type Segment = 'all' | TaskStatus;
 const SEGMENTS: { key: Segment; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'pending', label: 'Pending' },
   { key: 'done', label: 'Done' },
+];
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'created', label: 'Newest' },
+  { key: 'due', label: 'Due date' },
+  { key: 'priority', label: 'Priority' },
 ];
 
 function StatChip({ label, value }: { label: string; value: number }) {
@@ -39,9 +41,20 @@ export default function TasksScreen() {
   const router = useRouter();
   const [segment, setSegment] = useState<Segment>('all');
   const [priority, setPriority] = useState<Priority | 'all'>('all');
+  const [sort, setSort] = useState<SortKey>('created');
+  const [query, setQuery] = useState('');
 
-  const { tasks, tasksLoading, tasksError, loadTasks, stats, loadStats } =
-    usePersonalAssistantStore();
+  const {
+    tasks,
+    tasksLoading,
+    tasksError,
+    loadTasks,
+    stats,
+    loadStats,
+    toggleTaskStatus,
+    snoozeTask,
+    deleteTask,
+  } = usePersonalAssistantStore();
 
   const refresh = () =>
     loadTasks({
@@ -56,6 +69,21 @@ export default function TasksScreen() {
   useEffect(() => {
     loadStats();
   }, []);
+
+  /**
+   * Search and sort are applied here rather than sent to the API, which
+   * supports neither: `GET /tasks` filters on status and priority only, and
+   * always returns newest-first. It also returns the whole list in one page, so
+   * filtering locally sees everything the server would have.
+   */
+  const visible = useMemo(
+    () =>
+      sortTasks(
+        tasks.filter((t) => matchesQuery(t, query)),
+        sort
+      ),
+    [tasks, query, sort]
+  );
 
   return (
     <View className="flex-1 bg-gray-50">
@@ -78,6 +106,17 @@ export default function TasksScreen() {
 
       {/* Filters */}
       <View className="border-b border-gray-100 bg-white px-4 py-3">
+        <TextInput
+          className="mb-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-800"
+          placeholder="Search tasks…"
+          placeholderTextColor="#9ca3af"
+          value={query}
+          onChangeText={setQuery}
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          accessibilityLabel="Search tasks"
+        />
+
         <View className="mb-2 flex-row rounded-lg bg-gray-100 p-1">
           {SEGMENTS.map((s) => (
             <TouchableOpacity
@@ -96,7 +135,8 @@ export default function TasksScreen() {
             </TouchableOpacity>
           ))}
         </View>
-        <View className="flex-row gap-2">
+
+        <View className="mb-2 flex-row gap-2">
           {(['all', ...priorities] as const).map((p) => (
             <TouchableOpacity
               key={p}
@@ -114,9 +154,34 @@ export default function TasksScreen() {
             </TouchableOpacity>
           ))}
         </View>
+
+        <View className="flex-row items-center gap-2">
+          <Text className="text-xs text-gray-400">Sort</Text>
+          {SORTS.map((s) => (
+            <TouchableOpacity
+              key={s.key}
+              onPress={() => setSort(s.key)}
+              className={`rounded-full border px-3 py-1 ${
+                sort === s.key ? 'border-violet-300 bg-violet-50' : 'border-gray-200 bg-white'
+              }`}
+              activeOpacity={0.7}>
+              <Text
+                className={`text-xs font-medium ${
+                  sort === s.key ? 'text-violet-700' : 'text-gray-500'
+                }`}>
+                {s.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
-      <ScrollView className="flex-1 p-4" contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView
+        className="flex-1 p-4"
+        contentContainerStyle={{ paddingBottom: 24 }}
+        refreshControl={
+          <RefreshControl refreshing={tasksLoading && tasks.length > 0} onRefresh={refresh} />
+        }>
         {tasksLoading && tasks.length === 0 && (
           <>
             <RowSkeleton />
@@ -134,6 +199,19 @@ export default function TasksScreen() {
           </View>
         )}
 
+        {/* A search that matches nothing is a different situation from having no
+            tasks, and telling the user to ask the assistant for one would be
+            answering a question they didn't ask. */}
+        {!tasksLoading && !tasksError && visible.length === 0 && tasks.length > 0 && (
+          <View className="items-center rounded-xl border border-dashed border-gray-300 bg-white p-10">
+            <Text className="mb-2 text-4xl">🔍</Text>
+            <Text className="text-base font-semibold text-gray-900">No matches</Text>
+            <Text className="mt-1 text-center text-sm text-gray-500">
+              Nothing here matches “{query.trim()}”.
+            </Text>
+          </View>
+        )}
+
         {!tasksLoading && !tasksError && tasks.length === 0 && (
           <View className="items-center rounded-xl border border-dashed border-gray-300 bg-white p-10">
             <Text className="mb-2 text-4xl">📋</Text>
@@ -144,38 +222,20 @@ export default function TasksScreen() {
           </View>
         )}
 
-        {tasks.map((task) => {
-          const overdue = isOverdue(task);
-          return (
-            <TouchableOpacity
-              key={task.id}
-              onPress={() => router.push(`/personal-assistant/task/${task.id}` as any)}
-              className="mb-2 rounded-xl border border-gray-200 bg-white p-4"
-              activeOpacity={0.7}
-              accessibilityRole="button">
-              <View className="flex-row items-center gap-2">
-                <Text className="text-base">{task.status === 'done' ? '✅' : '⬜️'}</Text>
-                <Text
-                  className={`flex-1 text-sm font-medium ${
-                    task.status === 'done' ? 'text-gray-400 line-through' : 'text-gray-900'
-                  }`}
-                  numberOfLines={2}>
-                  {task.title}
-                </Text>
-                <PriorityChip priority={task.priority} />
-              </View>
-              <View className="mt-1.5 flex-row items-center gap-2 pl-7">
-                {!!task.due_at && (
-                  <Text className={`text-xs ${overdue ? 'text-red-600' : 'text-gray-400'}`}>
-                    {overdue ? 'Overdue · ' : ''}
-                    {formatDue(task.due_at)}
-                  </Text>
-                )}
-                <RecurrenceBadge recurrence={task.recurrence} />
-              </View>
-            </TouchableOpacity>
-          );
-        })}
+        {visible.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            onPress={() => router.push(`/personal-assistant/task/${task.id}` as any)}
+            onToggle={() => toggleTaskStatus(task.id).catch(() => {})}
+            // Snoozing a completed task would resurrect a due date nobody is
+            // waiting on, so the action is only offered while it's pending.
+            onSnooze={
+              task.status === 'pending' ? () => snoozeTask(task.id, 1).catch(() => {}) : undefined
+            }
+            onDelete={() => deleteTask(task.id).catch(() => {})}
+          />
+        ))}
       </ScrollView>
     </View>
   );

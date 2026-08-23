@@ -1,60 +1,72 @@
-import {
-  PriorityChip,
-  RecurrenceBadge,
-  formatDue,
-} from '@/features/personal-assistant/components/common';
+import TaskRow from '@/features/personal-assistant/components/TaskRow';
 import { usePersonalAssistantStore } from '@/features/personal-assistant/store';
-import type { AgendaBuckets, Task } from '@/features/personal-assistant/types';
+import type { AgendaBuckets } from '@/features/personal-assistant/types';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
 const SECTIONS: {
   key: keyof AgendaBuckets;
   label: string;
   warn?: boolean;
+  hint?: string;
 }[] = [
   { key: 'overdue', label: 'Overdue', warn: true },
   { key: 'today', label: 'Today' },
   { key: 'upcoming', label: 'Upcoming' },
+  // `no_date` was fetched on every load and then dropped: the section list
+  // stopped at 'upcoming', so a pending task with no due date appeared in no
+  // bucket at all. It is the bucket most likely to be full — the agent only
+  // sets a due date when the user's phrasing implies one — which made it the
+  // worst one to hide. Swiping "Tomorrow" on a row here gives it a date.
+  {
+    key: 'no_date',
+    label: 'No date',
+    hint: 'Pending, but not scheduled. Swipe to give one a date.',
+  },
 ];
-
-function TaskRow({ task, warn }: { task: Task; warn?: boolean }) {
-  const router = useRouter();
-  return (
-    <TouchableOpacity
-      onPress={() => router.push(`/personal-assistant/task/${task.id}` as any)}
-      className={`mb-2 rounded-xl border p-3 ${warn ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}
-      activeOpacity={0.7}
-      accessibilityRole="button">
-      <View className="flex-row items-center gap-2">
-        <Text className="flex-1 text-sm font-medium text-gray-900" numberOfLines={2}>
-          {task.title}
-        </Text>
-        <PriorityChip priority={task.priority} />
-      </View>
-      <View className="mt-1 flex-row items-center gap-2">
-        {!!task.due_at && (
-          <Text className={`text-xs ${warn ? 'text-red-600' : 'text-gray-400'}`}>
-            {formatDue(task.due_at)}
-          </Text>
-        )}
-        <RecurrenceBadge recurrence={task.recurrence} />
-      </View>
-    </TouchableOpacity>
-  );
-}
 
 export default function AgendaScreen() {
   const router = useRouter();
-  const { agenda, agendaLoading, agendaError, loadAgenda } = usePersonalAssistantStore();
+  const {
+    agenda,
+    agendaLoading,
+    agendaError,
+    loadAgenda,
+    toggleTaskStatus,
+    snoozeTask,
+    deleteTask,
+  } = usePersonalAssistantStore();
 
   useEffect(() => {
     loadAgenda();
   }, []);
 
   const counts = agenda?.counts;
-  const total = (counts?.overdue ?? 0) + (counts?.today ?? 0) + (counts?.upcoming ?? 0);
+  // `no_date` counts toward "is there anything here": showing "All caught up"
+  // over a pile of unscheduled pending tasks was the same omission, one screen
+  // further on.
+  const total =
+    (counts?.overdue ?? 0) +
+    (counts?.today ?? 0) +
+    (counts?.upcoming ?? 0) +
+    (counts?.no_date ?? 0);
+
+  /**
+   * Every action here changes which bucket a task belongs in — completing it
+   * removes it, snoozing moves it from overdue to tomorrow — and the bucketing
+   * is done server-side by `categorize_agenda`. So the agenda is refetched
+   * rather than patched in place, which would leave a task sitting under a
+   * heading that no longer describes it.
+   */
+  const act = (run: Promise<unknown>) => run.then(() => loadAgenda()).catch(() => {});
 
   return (
     <View className="flex-1 bg-gray-50">
@@ -64,15 +76,21 @@ export default function AgendaScreen() {
         </TouchableOpacity>
         <Text className="text-xl font-bold text-gray-900">Agenda</Text>
         {counts && (
-          <View className="mt-2 flex-row gap-4">
+          <View className="mt-2 flex-row flex-wrap gap-4">
             <Text className="text-xs font-medium text-red-600">{counts.overdue} overdue</Text>
             <Text className="text-xs font-medium text-violet-600">{counts.today} today</Text>
             <Text className="text-xs font-medium text-blue-600">{counts.upcoming} upcoming</Text>
+            <Text className="text-xs font-medium text-gray-500">{counts.no_date} undated</Text>
           </View>
         )}
       </View>
 
-      <ScrollView className="flex-1 p-4" contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView
+        className="flex-1 p-4"
+        contentContainerStyle={{ paddingBottom: 24 }}
+        refreshControl={
+          <RefreshControl refreshing={agendaLoading && !!agenda} onRefresh={loadAgenda} />
+        }>
         {agendaLoading && !agenda && (
           <View className="items-center py-12">
             <ActivityIndicator size="large" />
@@ -100,7 +118,7 @@ export default function AgendaScreen() {
         )}
 
         {agenda &&
-          SECTIONS.map(({ key, label, warn }) => {
+          SECTIONS.map(({ key, label, warn, hint }) => {
             const items = agenda.buckets[key] ?? [];
             if (items.length === 0) return null;
             return (
@@ -109,8 +127,17 @@ export default function AgendaScreen() {
                   className={`mb-2 text-sm font-bold ${warn ? 'text-red-600' : 'text-gray-700'}`}>
                   {label} · {items.length}
                 </Text>
+                {!!hint && <Text className="mb-2 text-xs text-gray-400">{hint}</Text>}
                 {items.map((t) => (
-                  <TaskRow key={t.id} task={t} warn={warn} />
+                  <TaskRow
+                    key={t.id}
+                    task={t}
+                    warn={warn}
+                    onPress={() => router.push(`/personal-assistant/task/${t.id}` as any)}
+                    onToggle={() => act(toggleTaskStatus(t.id))}
+                    onSnooze={() => act(snoozeTask(t.id, 1))}
+                    onDelete={() => act(deleteTask(t.id))}
+                  />
                 ))}
               </View>
             );

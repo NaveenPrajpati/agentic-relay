@@ -10,8 +10,7 @@ import type {
   PreferredResourceType,
   QuizDifficulty,
 } from '@/features/learning/types';
-import { Picker } from '@expo/ui/community/picker';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -106,8 +105,34 @@ const EMPTY_FORM: FormState = {
   known_topics: '',
 };
 
-/** An enum field, backed by a native picker. The leading empty option is what
- *  clears the preference — the server treats every one of these as optional. */
+function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      className={`rounded-lg border px-2.5 py-1.5 ${
+        on ? 'border-primary bg-primary-soft' : 'border-line bg-surface-alt'
+      }`}
+      activeOpacity={0.7}>
+      <Text className={`text-xs ${on ? 'text-primary font-medium' : 'text-ink-soft'}`}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+/** Wrapper shared by the single- and multi-select fields so both read the same. */
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <View className="mb-4">
+      <Text className="text-ink-faint mb-0.5 text-xs font-semibold">{label}</Text>
+      {!!hint && <Text className="text-ink-faint mb-2 text-xs">{hint}</Text>}
+      <View className="flex-row flex-wrap gap-1.5">{children}</View>
+    </View>
+  );
+}
+
+/** An enum field. The leading "No preference" chip is what clears it — the
+ *  server treats every one of these as optional. */
 function SelectField<T extends string>({
   label,
   hint,
@@ -121,24 +146,22 @@ function SelectField<T extends string>({
   value: T | '';
   onChange: (value: T | '') => void;
 }) {
-  const colors = useColors();
   return (
-    <View className="mb-4">
-      <Text className="text-ink-faint mb-0.5 text-xs font-semibold">{label}</Text>
-      {!!hint && <Text className="text-ink-faint mb-1 text-xs">{hint}</Text>}
-      <View className="border-line bg-surface-alt overflow-hidden rounded-xl border px-2">
-        <Picker selectedValue={value} onValueChange={(v) => onChange(v as T | '')}>
-          <Picker.Item label="No preference" value="" color={colors.inkFaint} />
-          {options.map((o) => (
-            <Picker.Item key={o.value} label={o.label} value={o.value} color={colors.ink} />
-          ))}
-        </Picker>
-      </View>
-    </View>
+    <Field label={label} hint={hint}>
+      <Chip label="No preference" on={value === ''} onPress={() => onChange('')} />
+      {options.map((o) => (
+        <Chip
+          key={o.value}
+          label={o.label}
+          on={value === o.value}
+          onPress={() => onChange(o.value)}
+        />
+      ))}
+    </Field>
   );
 }
 
-/** The list-valued enum fields. A picker takes one value, so these are chips. */
+/** The list-valued enum fields — the same chips, but each toggles on its own. */
 function ChipField<T extends string>({
   label,
   hint,
@@ -156,28 +179,16 @@ function ChipField<T extends string>({
     onChange(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
 
   return (
-    <View className="mb-4">
-      <Text className="text-ink-faint mb-0.5 text-xs font-semibold">{label}</Text>
-      {!!hint && <Text className="text-ink-faint mb-2 text-xs">{hint}</Text>}
-      <View className="flex-row flex-wrap gap-1.5">
-        {options.map((o) => {
-          const on = values.includes(o.value);
-          return (
-            <TouchableOpacity
-              key={o.value}
-              onPress={() => toggle(o.value)}
-              className={`rounded-lg border px-2.5 py-1.5 ${
-                on ? 'border-primary bg-primary-soft' : 'border-line bg-surface-alt'
-              }`}
-              activeOpacity={0.7}>
-              <Text className={`text-xs ${on ? 'text-primary font-medium' : 'text-ink-soft'}`}>
-                {o.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    </View>
+    <Field label={label} hint={hint}>
+      {options.map((o) => (
+        <Chip
+          key={o.value}
+          label={o.label}
+          on={values.includes(o.value)}
+          onPress={() => toggle(o.value)}
+        />
+      ))}
+    </Field>
   );
 }
 

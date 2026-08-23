@@ -22,7 +22,8 @@ import { useWindowDimensions } from 'react-native';
 /**
  * With the landing screen gone there is no `index` here, so the drawer's
  * default screen has to be named. Without this the anchor falls to whichever
- * route sorts first, which would make the drawer open on the meal planner.
+ * route sorts first, which would open the drawer on a specialist skill rather
+ * than on the assistant that routes to all of them.
  */
 export const unstable_settings = { anchor: 'assistant' };
 
@@ -48,8 +49,8 @@ export default function AgentsLayout() {
       }}>
       <Drawer.Screen name="assistant" options={{ drawerLabel: 'Assistant', headerShown: false }} />
       <Drawer.Screen
-        name="meal-planner"
-        options={{ drawerLabel: 'Meal planner', headerShown: false }}
+        name="job-helper"
+        options={{ drawerLabel: 'Job Helper', headerShown: false }}
       />
       <Drawer.Screen name="learning" options={{ title: 'Learning', headerShown: false }} />
       <Drawer.Screen

@@ -2,22 +2,19 @@
  * Inline human-in-the-loop cards.
  *
  * Three different agents can pause a turn — the learning tracker before saving a
- * roadmap, the personal assistant before deleting tasks, the meal planner before
- * saving a week of meals. They arrive on one endpoint with three payload shapes,
- * so `ApprovalCard` dispatches on `type` and each variant renders what that
- * decision actually affects.
+ * roadmap, the personal assistant before deleting tasks, the job helper before
+ * saving a tailored resume. They arrive on one endpoint with three payload
+ * shapes, so `ApprovalCard` dispatches on `type` and each variant renders what
+ * that decision actually affects.
  */
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import type {
   DeleteTaskProposal,
-  MealPlanProposal,
-  MealSlot,
   Proposal,
+  ResumeEdit,
   RoadmapProposal,
+  TailoredResumeProposal,
 } from '../types';
-
-const MEAL_ORDER = ['breakfast', 'lunch', 'dinner'] as const;
-const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 interface Actions {
   resolved?: 'approved' | 'rejected';
@@ -151,76 +148,86 @@ function DeleteTasksCard({ proposal, ...actions }: { proposal: DeleteTaskProposa
   );
 }
 
-function MealPlanCard({ proposal, ...actions }: { proposal: MealPlanProposal } & Actions) {
-  const slots = proposal.plan ?? [];
-  // Group by day so the week reads as a week, not a flat list of 21 rows.
-  const byDay = new Map<number, MealSlot[]>();
-  for (const slot of slots) {
-    const day = slot.day_of_week ?? 0;
-    byDay.set(day, [...(byDay.get(day) ?? []), slot]);
-  }
-  const days = [...byDay.keys()].sort((a, b) => a - b);
+/**
+ * One suggested resume change, before → after.
+ *
+ * The struck-through `before` is the exact line in the user's own document, so
+ * they can find it and swap it there — which is the whole point, since we never
+ * touch their file.
+ */
+function EditRow({ edit }: { edit: ResumeEdit }) {
+  return (
+    <View className="mb-2.5 gap-1">
+      <Text className="text-[10px] font-semibold tracking-wide text-gray-400 uppercase">
+        {edit.section}
+      </Text>
+      {edit.before ? (
+        <View className="rounded-md bg-red-50 px-2 py-1">
+          <Text className="text-[11px] leading-relaxed text-red-800 line-through">
+            {edit.before}
+          </Text>
+        </View>
+      ) : (
+        <Text className="text-[10px] text-gray-400">New — nothing to replace</Text>
+      )}
+      <View className="rounded-md bg-emerald-50 px-2 py-1">
+        <Text className="text-[11px] leading-relaxed text-emerald-900">{edit.after}</Text>
+      </View>
+    </View>
+  );
+}
+
+function TailoredResumeCard({
+  proposal,
+  ...actions
+}: { proposal: TailoredResumeProposal } & Actions) {
+  const target = [proposal.role_title, proposal.company].filter(Boolean).join(' · ');
+  const edits = proposal.edits ?? [];
+  const changes = proposal.changes ?? [];
 
   return (
-    <View className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-      <Text className="mb-1 text-xs font-semibold tracking-wide text-emerald-700 uppercase">
-        Weekly meal plan
+    <View className="rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+      <Text className="mb-1 text-xs font-semibold tracking-wide text-indigo-700 uppercase">
+        Tailored resume
       </Text>
-      <Text className="mb-2 text-xs text-gray-500">
-        Week of {proposal.week_start} · {slots.length} meals
-      </Text>
+      {!!target && <Text className="mb-2 text-xs text-gray-500">For {target}</Text>}
 
       <ScrollView className="max-h-64" nestedScrollEnabled>
-        {days.map((day) => {
-          const meals = byDay.get(day) ?? [];
-          const ordered = [...meals].sort(
-            (a, b) =>
-              MEAL_ORDER.indexOf(a.meal_type as any) - MEAL_ORDER.indexOf(b.meal_type as any)
-          );
-          return (
-            <View key={day} className="mb-2.5">
-              <Text className="mb-1 text-xs font-semibold text-emerald-800">
-                {DAY_SHORT[day] ?? `Day ${day}`}
-              </Text>
-              {ordered.map((slot, i) => (
-                <View key={i} className="mb-0.5 flex-row items-center gap-2">
-                  <Text className="w-16 text-[13px] text-gray-400 capitalize">
-                    {slot.meal_type}
-                  </Text>
-                  <Text className="flex-1 text-sm text-gray-800" numberOfLines={1}>
-                    {slot.recipe_name}
-                  </Text>
-                  {slot.protein_g != null && (
-                    <Text className="text-[13px] text-emerald-600">{slot.protein_g}g</Text>
-                  )}
-                </View>
-              ))}
-            </View>
-          );
-        })}
+        {edits.length > 0
+          ? edits.map((edit, i) => <EditRow key={`${edit.section}-${i}`} edit={edit} />)
+          : changes.map((change, i) => (
+              <View key={i} className="mb-1 flex-row gap-2">
+                <Text className="text-xs text-indigo-400">•</Text>
+                <Text className="flex-1 text-xs leading-relaxed text-gray-700">{change}</Text>
+              </View>
+            ))}
+        {edits.length === 0 && changes.length === 0 && (
+          <Text className="text-xs text-gray-500">No changes were listed.</Text>
+        )}
       </ScrollView>
+
+      <Text className="mt-2 text-[11px] leading-relaxed text-gray-500">
+        Saved as a new version. Your uploaded resume file is never modified.
+      </Text>
 
       <Decision
         {...actions}
-        approveLabel="Save plan"
+        approveLabel="Save version"
         rejectLabel="Discard"
-        approvedText="Saved to your week"
-        rejectedText="Discarded"
-        tone="bg-emerald-600"
+        approvedText="Saved as a new version"
+        rejectedText="Discarded — resume unchanged"
+        tone="bg-indigo-600"
       />
     </View>
   );
 }
 
-export default function ApprovalCard({
-  proposal,
-  ...actions
-}: { proposal: Proposal } & Actions) {
+export default function ApprovalCard({ proposal, ...actions }: { proposal: Proposal } & Actions) {
   switch (proposal.type) {
     case 'pa_delete_task':
       return <DeleteTasksCard proposal={proposal} {...actions} />;
-    case 'supervisor_save_meal_plan':
-      return <MealPlanCard proposal={proposal} {...actions} />;
+    case 'job_save_tailored_resume':
+      return <TailoredResumeCard proposal={proposal} {...actions} />;
     case 'save_roadmap':
     case 'update_roadmap':
       return <RoadmapCard proposal={proposal} {...actions} />;
