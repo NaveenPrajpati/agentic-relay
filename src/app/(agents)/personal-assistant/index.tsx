@@ -3,7 +3,9 @@ import {
   AgendaCard,
   ApprovalCard,
   NotesCard,
+  PlanCard,
   ResearchCard,
+  ReviewCard,
   SuggestionsCard,
   TaskListCard,
 } from '@/features/personal-assistant/components/MessageCards';
@@ -26,6 +28,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const STARTERS = [
   'Remind me to call mom tomorrow, high priority',
+  'Plan my day',
+  'What did I get done this week?',
   "What's overdue?",
   'Break down "launch my side project"',
   'Remember that my anniversary is March 3rd',
@@ -97,8 +101,16 @@ function Bubble({
       {r && (
         <View className="w-full max-w-md gap-2">
           {!!r.research && <ResearchCard research={r.research} />}
-          {!!r.agenda && <AgendaCard agenda={r.agenda} />}
-          {!!r.todos?.length && <TaskListCard title="Tasks" tasks={r.todos} />}
+          {/* Ahead of the agenda: a plan turn also returns the buckets it was
+              built from, but the schedule is the answer and the buckets are
+              only its inputs — showing both would bury the plan. */}
+          {!!r.plan && <PlanCard plan={r.plan} />}
+          {!!r.review && <ReviewCard review={r.review} />}
+          {!!r.agenda && !r.plan && <AgendaCard agenda={r.agenda} />}
+          {/* Same reason: a plan turn returns the tasks it scheduled, and
+              listing them again under their own schedule is the same
+              information twice. */}
+          {!!r.todos?.length && !r.plan && <TaskListCard title="Tasks" tasks={r.todos} />}
           {!!r.subtasks?.length && <TaskListCard title="Subtasks" tasks={r.subtasks} />}
           {!!r.notes?.length && <NotesCard notes={r.notes} />}
           {!!r.suggestions?.length && (
@@ -145,6 +157,20 @@ export default function AssistantChatScreen() {
     if (!t || chatLoading) return;
     setInput('');
     sendMessage(t);
+  };
+
+  // Web: Enter sends, Shift+Enter starts a newline. The composer is `multiline`,
+  // and react-native-web only fires `onSubmitEditing` on a multiline input when
+  // the legacy `blurOnSubmit` prop is set — so the handler wired to it never ran
+  // and every message needed the mouse. Intercept the keydown instead, the same
+  // way the RAG composer already does. `isComposing` guards an IME candidate
+  // window, where Enter is choosing a character rather than submitting.
+  const handleComposerKeyPress = (e: any) => {
+    if (Platform.OS !== 'web') return;
+    if (e?.key === 'Enter' && !e?.shiftKey && !e?.nativeEvent?.isComposing) {
+      e.preventDefault();
+      send(input);
+    }
   };
 
   return (
@@ -253,6 +279,7 @@ export default function AssistantChatScreen() {
               value={input}
               onChangeText={setInput}
               onSubmitEditing={() => send(input)}
+              onKeyPress={handleComposerKeyPress}
               accessibilityLabel="Message your assistant"
             />
             <TouchableOpacity

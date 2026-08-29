@@ -56,6 +56,8 @@ export default function TaskRow({
   onSnooze,
   onDelete,
   warn,
+  selectable,
+  selected,
 }: {
   task: Task;
   onPress: () => void;
@@ -65,6 +67,13 @@ export default function TaskRow({
   onDelete?: () => void;
   /** Renders in the overdue treatment — set by the Agenda's overdue section. */
   warn?: boolean;
+  /**
+   * The list is assembling a batch. The box shows membership in that batch
+   * rather than completion, so it must not read as a tick — a row that looks
+   * done because it is *selected for* completion is a lie about current state.
+   */
+  selectable?: boolean;
+  selected?: boolean;
 }) {
   const done = task.status === 'done';
   const overdue = warn ?? isOverdue(task);
@@ -73,7 +82,11 @@ export default function TaskRow({
     <TouchableOpacity
       onPress={onPress}
       className={`rounded-xl border p-4 ${
-        overdue && !done ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'
+        selectable && selected
+          ? 'border-violet-300 bg-violet-50'
+          : overdue && !done
+            ? 'border-red-200 bg-red-50'
+            : 'border-gray-200 bg-white'
       }`}
       activeOpacity={0.7}
       accessibilityRole="button">
@@ -85,9 +98,17 @@ export default function TaskRow({
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           activeOpacity={0.6}
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: done }}
-          accessibilityLabel={done ? `Mark ${task.title} as pending` : `Complete ${task.title}`}>
-          <Text className="text-base">{done ? '✅' : '⬜️'}</Text>
+          accessibilityState={{ checked: selectable ? !!selected : done }}
+          accessibilityLabel={
+            selectable
+              ? `${selected ? 'Deselect' : 'Select'} ${task.title}`
+              : done
+                ? `Mark ${task.title} as pending`
+                : `Complete ${task.title}`
+          }>
+          <Text className="text-base">
+            {selectable ? (selected ? '🟣' : '⚪️') : done ? '✅' : '⬜️'}
+          </Text>
         </TouchableOpacity>
 
         <Text

@@ -3,7 +3,7 @@
  *
  * Dev, preview and production are separate installs with separate schemes (see
  * `VARIANTS` in app.config.js). A scheme is claimed per install, not per package
- * id, so if all three declared `aiapps://` the OS would be free to route a tap
+ * id, so if all three declared `agenticrelay://` the OS would be free to route a tap
  * to whichever one it decided owned the scheme: tapping the dev widget could
  * open production, against production's data.
  *
@@ -24,7 +24,7 @@ const WIDGET_PATH = '/learning';
  * warns rather than throws there, so this keeps the one variant whose scheme it
  * actually is correct, and leaves iOS exactly where it was before variants.
  */
-const FALLBACK_SCHEME = 'aiapps';
+const FALLBACK_SCHEME = 'agenticrelay';
 
 function appScheme(): string {
   // `scheme` is allowed to be declared as an array; the first is canonical.

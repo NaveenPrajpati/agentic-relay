@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "ai-app",
-    "slug": "ai-app",
-    "scheme": "aiapps",
+    "name": "Agentic Relay",
+    "slug": "agentic-relay",
+    "scheme": "agenticrelay",
     "owner": "naveenoo7",
     "version": "1.0.0",
     "web": {
@@ -77,7 +77,7 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.aiapps",
+      "bundleIdentifier": "com.agenticrelay",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -88,20 +88,20 @@
         "backgroundColor": "#ffffff"
       },
       "softwareKeyboardLayoutMode": "pan",
-      "package": "com.aiapps",
+      "package": "com.agenticrelay",
       "googleServicesFile": "./google-services.json"
     },
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "93c549b0-7a25-4eec-b588-e28a0907890d"
+        "projectId": "8c4be9dd-c310-48e9-b2bd-3c77c79b5c2e"
       }
     },
     "runtimeVersion": {
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/93c549b0-7a25-4eec-b588-e28a0907890d",
+      "url": "https://u.expo.dev/8c4be9dd-c310-48e9-b2bd-3c77c79b5c2e",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     }

@@ -5,6 +5,7 @@ import {
 import {
   useApprovals,
   useDigestTrigger,
+  useSetTrigger,
   useToggleDigest,
 } from '@/features/personal-assistant/queries';
 import { usePersonalAssistantStore } from '@/features/personal-assistant/store';
@@ -20,6 +21,30 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+/** Every hour the scheduler can fire on — it sweeps hourly, so there is no
+ *  minute to offer. */
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+
+const formatHour = (hour: number): string => {
+  const at = new Date();
+  at.setHours(hour, 0, 0, 0);
+  return at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+};
+
+/**
+ * The device's IANA zone, or '' where the runtime can't say.
+ *
+ * Read once at module scope: it does not change while the screen is open, and
+ * `resolvedOptions()` is not free.
+ */
+const deviceZone = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    return '';
+  }
+})();
 
 /** "tomorrow at 8:00 AM" — what the user gets from the digest being on. */
 function describeNextRun(iso: string | null): string {
@@ -51,7 +76,9 @@ export default function PASettingsScreen() {
   // the digest on saw it as off and their next tap turned it back off.
   const trigger = useDigestTrigger();
   const toggleDigest = useToggleDigest();
+  const setTrigger = useSetTrigger();
   const approvals = useApprovals();
+  const [editingHour, setEditingHour] = useState(false);
 
   // Local device state stays in the store — it is not something the server
   // knows about.
@@ -109,8 +136,8 @@ export default function PASettingsScreen() {
             <View className="flex-1 pr-4">
               <Text className="text-sm font-semibold text-gray-900">Daily task digest</Text>
               <Text className="mt-0.5 text-xs leading-relaxed text-gray-500">
-                A summary of your tasks each day at{' '}
-                {trigger.data ? `${trigger.data.schedule_hour}:00` : '8:00'}.
+                A summary of your tasks each day
+                {trigger.data ? ` at ${formatHour(trigger.data.schedule_hour)}` : ''}.
               </Text>
               {digestEnabled && !!trigger.data?.next_run_at && (
                 <Text className="mt-1 text-xs font-medium text-violet-600">
@@ -147,6 +174,81 @@ export default function PASettingsScreen() {
             <Text className="mt-2 text-xs text-red-700">
               That didn’t save — the switch has been put back.
             </Text>
+          )}
+
+          {/* Delivery time. The scheduler has always fired at each user's own
+              hour in their own zone; nothing ever let them pick either. */}
+          {digestEnabled && !!trigger.data && (
+            <View className="mt-3 border-t border-gray-100 pt-3">
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text className="text-xs font-semibold text-gray-500">Delivery time</Text>
+                <TouchableOpacity
+                  onPress={() => setEditingHour((v) => !v)}
+                  accessibilityRole="button">
+                  <Text className="text-xs font-medium text-violet-600">
+                    {editingHour ? 'Done' : 'Change'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {editingHour && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  className="mb-2"
+                  contentContainerStyle={{ gap: 8 }}>
+                  {HOURS.map((hour) => (
+                    <TouchableOpacity
+                      key={hour}
+                      onPress={() => {
+                        setEditingHour(false);
+                        // The zone rides along with the hour. A row that has
+                        // never had one defaults to UTC server-side, which is
+                        // how "8am" has been arriving at 8am UTC.
+                        setTrigger.mutate({ schedule_hour: hour, timezone: deviceZone });
+                      }}
+                      className={`rounded-full border px-3 py-1.5 ${
+                        trigger.data?.schedule_hour === hour
+                          ? 'border-violet-300 bg-violet-50'
+                          : 'border-gray-200 bg-white'
+                      }`}
+                      activeOpacity={0.7}
+                      accessibilityRole="button">
+                      <Text
+                        className={`text-xs font-medium ${
+                          trigger.data?.schedule_hour === hour ? 'text-violet-700' : 'text-gray-500'
+                        }`}>
+                        {formatHour(hour)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              <Text className="text-xs text-gray-500">
+                {formatHour(trigger.data.schedule_hour)} · {trigger.data.timezone}
+              </Text>
+
+              {/* A zone the user never chose is the difference between 8am and
+                  the middle of the night, so it is worth saying out loud. */}
+              {!!deviceZone && trigger.data.timezone !== deviceZone && (
+                <TouchableOpacity
+                  onPress={() => setTrigger.mutate({ timezone: deviceZone })}
+                  disabled={setTrigger.isPending}
+                  className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5"
+                  activeOpacity={0.7}
+                  accessibilityRole="button">
+                  <Text className="text-xs leading-relaxed text-amber-800">
+                    Scheduled in {trigger.data.timezone}, but this device is in {deviceZone}. Tap to
+                    use {deviceZone}.
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {setTrigger.isError && (
+                <Text className="mt-2 text-xs text-red-700">Couldn’t save that schedule.</Text>
+              )}
+            </View>
           )}
         </View>
 

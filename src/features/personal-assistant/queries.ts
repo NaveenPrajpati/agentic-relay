@@ -18,7 +18,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import * as api from './personalAssistantApi';
-import type { MemoryItem, PendingApproval, TriggerState } from './types';
+import type { MemoryItem, PendingApproval, TriggerPatch, TriggerState } from './types';
 
 /**
  * Query keys, in one place so an invalidation can't miss a cache by spelling
@@ -82,6 +82,26 @@ export function useToggleDigest() {
     // Refetch either way: the response carries `enabled` but not the recomputed
     // `next_run_at`, and that is half of what the settings row shows.
     onSettled: () => client.invalidateQueries({ queryKey: paKeys.trigger() }),
+  });
+}
+
+/**
+ * Sets the digest's delivery settings — the hour, and the timezone that hour is
+ * measured in.
+ *
+ * No optimistic update here, unlike the toggle. `PUT /trigger` recomputes
+ * `next_run_at`, which is the sentence the settings row actually shows, and
+ * guessing it client-side means reimplementing the scheduler's already-ran-today
+ * rule. The write is fast and the row is small; showing the server's answer is
+ * better than showing a plausible one.
+ */
+export function useSetTrigger() {
+  const { token } = useAuth();
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (patch: TriggerPatch) => api.setTrigger(token, patch),
+    onSuccess: (next) => client.setQueryData<TriggerState>(paKeys.trigger(), next),
   });
 }
 

@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "237547252763",
-    "project_id": "ai-apps-15ea9",
-    "storage_bucket": "ai-apps-15ea9.firebasestorage.app"
+    "project_number": "642984421589",
+    "project_id": "agentic-relay",
+    "storage_bucket": "agentic-relay.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:237547252763:android:467f01b4d2df3bbd315cbe",
+        "mobilesdk_app_id": "1:642984421589:android:bd64caff9d0bfe8efd1a5c",
         "android_client_info": {
-          "package_name": "com.aiapps"
+          "package_name": "com.agenticrelay"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAZOGTd4mqbYBwDGJDG9Nm-CBr2ZQlrqRs"
+          "current_key": "AIzaSyDK0CQHDGUGoBZw3uPnIFVO0NcFU6zTIpM"
         }
       ],
       "services": {
@@ -26,15 +26,15 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:237547252763:android:2eff7dafdf50decb315cbe",
+        "mobilesdk_app_id": "1:642984421589:android:5e05463c3a47eee7fd1a5c",
         "android_client_info": {
-          "package_name": "com.aiapps.dev"
+          "package_name": "com.agenticrelay.dev"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAZOGTd4mqbYBwDGJDG9Nm-CBr2ZQlrqRs"
+          "current_key": "AIzaSyDK0CQHDGUGoBZw3uPnIFVO0NcFU6zTIpM"
         }
       ],
       "services": {
@@ -45,15 +45,15 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:237547252763:android:789d92c85d95b31a315cbe",
+        "mobilesdk_app_id": "1:642984421589:android:eac137c82576634dfd1a5c",
         "android_client_info": {
-          "package_name": "com.aiapps.preview"
+          "package_name": "com.agenticrelay.preview"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAZOGTd4mqbYBwDGJDG9Nm-CBr2ZQlrqRs"
+          "current_key": "AIzaSyDK0CQHDGUGoBZw3uPnIFVO0NcFU6zTIpM"
         }
       ],
       "services": {

@@ -29,9 +29,17 @@ export interface Task {
 }
 
 export interface Note {
+  /**
+   * Optional because notes predate having ids. The server mints one on write
+   * and backfills older notes the first time they are read, so anything coming
+   * back from `GET /notes` now carries one — but a note echoed from an older
+   * cached payload may not, and only an identified note can be edited.
+   */
+  id?: string;
   content: string;
   category?: string;
   created_at: string;
+  updated_at?: string;
 }
 
 /**
@@ -79,6 +87,43 @@ export interface TaskStats {
   total: number;
   by_status: Record<string, number>;
   by_priority: Record<string, number>;
+  /**
+   * Counts per originating agent — `learning_tracker`, `job_helper`, and
+   * `self` for tasks entered here. What a source filter is built from: the
+   * list cannot offer "Learning" as a choice without knowing there are 31 of
+   * them sitting in it. Optional until the server change is deployed.
+   */
+  by_source?: Record<string, number>;
+}
+
+/** One slot in a day plan, from the `plan` intent. */
+export interface PlanBlock {
+  /** Local wall-clock, "HH:MM". The plan is for today by construction, so the
+   *  server deliberately never mints a date here. */
+  start: string;
+  end: string;
+  title: string;
+  /** The task this block is for, when it is for one — breaks and buffers
+   *  legitimately have none. Present means the block is tappable. */
+  task_id?: string | null;
+  reason?: string | null;
+}
+
+export interface PlanResult {
+  blocks: PlanBlock[];
+  /** Tasks that did not fit today. Surfaced rather than dropped, so the plan
+   *  can't quietly lose work. */
+  unscheduled: string[];
+  notes?: string | null;
+}
+
+/** A look back over the last week, from the `review` intent. */
+export interface ReviewResult {
+  summary: string;
+  highlights: string[];
+  carry_over: string[];
+  suggestions: string[];
+  completed_count: number;
 }
 
 /** Free-text agent reply. Every field but `response` is optional / intent-dependent. */
@@ -91,6 +136,12 @@ export interface AgentResult {
   agenda?: AgendaBuckets;
   notes?: Note[];
   research?: ResearchResult;
+  /** Present on a `plan` turn — the graph builds a full schedule and, until
+   *  these two fields existed, the client dropped it and rendered only the
+   *  sentence the synthesiser wrote about it. */
+  plan?: PlanResult;
+  /** Present on a `review` turn. */
+  review?: ReviewResult;
   suggestions?: string[];
 }
 
@@ -99,6 +150,13 @@ export interface DeleteProposal {
   type: 'pa_delete_task';
   approval_id: string;
   tasks: { id: string; title: string }[];
+  /**
+   * How many tasks matched, and the rule that matched them — e.g. `12 tasks
+   * whose title contains "Learn:"`. Optional: a card restored from a thread
+   * saved before the server sent these has neither.
+   */
+  count?: number;
+  scope?: string | null;
 }
 
 export type QueryResponse =
@@ -159,6 +217,40 @@ export interface DeleteApprovalPayload {
   tasks?: { id: string; title: string }[];
 }
 
+/** Fields `PUT /notes/{id}` accepts. An empty `category` clears it. */
+export interface NotePatch {
+  content?: string;
+  category?: string;
+}
+
+/**
+ * A `POST /tasks/bulk` request: either name the ids, or name a `scope` the
+ * server resolves. The scope exists because the useful sweeps are defined by a
+ * query the client would otherwise have to reproduce — and "overdue" is
+ * bucketed on the date portion only, so a naive client version would sweep up
+ * tasks due later today.
+ */
+export interface BulkTaskRequest {
+  action: 'complete' | 'delete';
+  ids?: string[];
+  scope?: 'overdue' | 'completed';
+}
+
+export interface BulkTaskResult {
+  action: 'complete' | 'delete';
+  completed?: number;
+  deleted?: number;
+  next_occurrences?: Task[];
+  tasks?: Task[];
+}
+
+/** Fields `PUT /trigger` accepts. */
+export interface TriggerPatch {
+  enabled?: boolean;
+  schedule_hour?: number;
+  timezone?: string;
+}
+
 /** State of the daily digest schedule, from `GET /trigger`. */
 export interface TriggerState {
   enabled: boolean;
@@ -172,16 +264,40 @@ export interface TriggerState {
 export interface TaskFilters {
   status?: TaskStatus;
   priority?: Priority;
+  /**
+   * Which agent's tasks to show: an agent name, or `self` for the ones the
+   * user created here. Omitted means all of them, which is what the list did
+   * unconditionally — so a roadmap's worth of "Learn:" tasks arrived beside
+   * the handful someone typed and buried them.
+   */
+  source?: string;
 }
 
 /**
- * How the task list is ordered. The server only ever sorts by `created_at`
- * descending, so every other order is applied client-side over the full list it
- * returns — see `sortTasks` in `components/common`.
+ * How the task list is ordered. Still applied client-side over the fetched list
+ * by `sortTasks` in `components/common`, but no longer because it has to be:
+ * `GET /tasks` now takes `sort` and `order` (created_at, updated_at, due_at,
+ * priority, title) and pages the result. Moving this to the server is what
+ * makes the ordering correct past one fetch — the client can only ever reorder
+ * the rows it happens to hold, and it ranks priority alphabetically, which puts
+ * "low" between "high" and "medium".
  */
 export type SortKey = 'created' | 'due' | 'priority';
 
 export type TaskPatch = Partial<Pick<Task, 'title' | 'details' | 'priority' | 'due_at' | 'status'>>;
+
+/**
+ * A task typed in directly rather than described to the agent, for
+ * `POST /tasks`. Only the title is required; the server fills the rest.
+ */
+export interface TaskCreateInput {
+  title: string;
+  details?: string;
+  priority?: Priority;
+  due_at?: string;
+  recurrence?: Recurrence;
+  parent_id?: string;
+}
 
 /** A single rendered chat turn. */
 export interface ChatMessage {

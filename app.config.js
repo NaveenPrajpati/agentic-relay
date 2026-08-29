@@ -7,25 +7,35 @@ const path = require('path');
  * there — this file only overrides the identity of the app.
  *
  * Why: a phone carrying the dev client, an internal preview, and the store build
- * otherwise shows three identical icons labelled "ai-app". The name is what you
- * read; the id is what actually lets the three coexist, since same-id builds
- * replace each other on install rather than sitting side by side.
+ * otherwise shows three identical icons labelled "Agentic Relay". The name is
+ * what you read; the id is what actually lets the three coexist, since same-id
+ * builds replace each other on install rather than sitting side by side.
  *
- * `APP_VARIANT` is set per profile in eas.json; `EAS_BUILD_PROFILE` (which EAS
- * sets on its own) backs it up so a build is still labelled if that env block
- * goes missing. Neither is set for a local `expo start`, which is why the
- * fallback is production's identity rather than a variant's.
+ * `APP_VARIANT` is set per profile in eas.json, and locally by `.env`, which the
+ * Expo CLI loads by itself — so a local `expo start` carries development's
+ * identity, not production's. `EAS_BUILD_PROFILE` (which EAS sets on its own)
+ * backs it up so a build is still labelled if that env block goes missing.
+ * Anything unrecognised falls through to app.json untouched, which holds
+ * production's identity — the same values the `production` entry below restates.
  *
  * `scheme` varies too, and has to: it is claimed per-install, not per-id, so
- * three apps declaring `aiapps://` leave Android free to hand a widget tap to
+ * three apps declaring `agenticrelay://` leave Android free to hand a widget tap to
  * whichever of them it decides owns the scheme. The deep link is read back off
  * this config at runtime (features/learning/widgets/deepLink.ts) rather than
  * hardcoded, so the two can't drift.
  */
 const VARIANTS = {
-  development: { name: 'ai-app(d)', id: 'com.aiapps.dev', scheme: 'aiapps.dev' },
-  preview: { name: 'ai-app(p)', id: 'com.aiapps.preview', scheme: 'aiapps.preview' },
-  // production: { name: 'ai-app', id: 'com.aiapps', scheme: 'aiapps' },
+  development: {
+    name: 'Agentic Relay (d)',
+    id: 'com.agenticrelay.dev',
+    scheme: 'agenticrelay.dev',
+  },
+  preview: {
+    name: 'Agentic Relay (p)',
+    id: 'com.agenticrelay.preview',
+    scheme: 'agenticrelay.preview',
+  },
+  production: { name: 'Agentic Relay', id: 'com.agenticrelay', scheme: 'agenticrelay' },
 };
 
 /**

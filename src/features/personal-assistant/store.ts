@@ -14,11 +14,14 @@ import * as api from './personalAssistantApi';
 import { ensureReminderPermission, syncTaskReminders } from './reminders';
 import type {
   Agenda,
+  BulkTaskRequest,
   ChatMessage,
   DeleteProposal,
   Note,
+  NotePatch,
   Priority,
   Task,
+  TaskCreateInput,
   TaskFilters,
   TaskPatch,
   TaskStats,
@@ -42,6 +45,8 @@ const PA_STEP_LABELS: Record<string, string> = {
   notes_agent: 'Saving to memory…',
   agenda_agent: 'Checking your agenda…',
   breakdown_agent: 'Breaking it down…',
+  planner_agent: 'Planning your day…',
+  review_agent: 'Looking back over your week…',
   synthesize: 'Wrapping up…',
 };
 const stepLabel = (node?: string): string => (node && PA_STEP_LABELS[node]) || 'Working…';
@@ -113,6 +118,8 @@ interface PAState {
   loadTasks: (filters?: TaskFilters) => Promise<void>;
   /** Fetch a single task (for deep-linked detail) and upsert it into `tasks`. */
   loadTask: (id: string) => Promise<Task | null>;
+  /** Create a task directly — no agent turn. Returns the created task. */
+  createTask: (input: TaskCreateInput) => Promise<Task>;
   updateTask: (id: string, patch: TaskPatch) => Promise<void>;
   /** Flip a task between pending and done. Replaces the old one-way
    *  `completeTask`: completing is reversible now — a task ticked off by
@@ -121,6 +128,13 @@ interface PAState {
   /** Move a task's due date to `days` from today, keeping its time of day. */
   snoozeTask: (id: string, days: number) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  /**
+   * Complete or delete many tasks in one request. `scope` lets the server
+   * resolve the set — the sweeps ("everything overdue", "everything finished")
+   * are defined by queries the client should not reproduce.
+   * Returns how many were affected.
+   */
+  bulkTasks: (request: BulkTaskRequest) => Promise<number>;
 
   subtasks: Record<string, Task[]>;
   subtasksLoading: boolean;
@@ -143,6 +157,9 @@ interface PAState {
   notesError: string;
   loadNotes: () => Promise<void>;
   addNote: (content: string, category?: string) => Promise<void>;
+  /** Correct a remembered fact in place. */
+  updateNote: (id: string, patch: NotePatch) => Promise<void>;
+  deleteNote: (id: string) => Promise<void>;
 
   // ── local due-date reminders ──
   remindersEnabled: boolean;
@@ -389,6 +406,21 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
     }
   },
 
+  createTask: async (input) => {
+    try {
+      const task = await api.createTask(get().token, input);
+      // Prepended rather than refetched: the list is sorted newest-first, so
+      // this is where the server would put it, and the row appears in the same
+      // frame the sheet closes.
+      set((s) => ({ tasks: [task, ...s.tasks] }));
+      get().loadStats();
+      if (task.due_at) syncReminders(get().tasks);
+      return task;
+    } catch (e: any) {
+      throw new Error(errMsg(e, 'Failed to create task.'));
+    }
+  },
+
   updateTask: async (id, patch) => {
     const prev = get().tasks;
     const prevSubtasks = get().subtasks;
@@ -448,6 +480,20 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
     } catch (e: any) {
       set({ tasks: prev, subtasks: prevSubtasks }); // rollback
       throw new Error(errMsg(e, 'Failed to delete task.'));
+    }
+  },
+
+  bulkTasks: async (request) => {
+    try {
+      const result = await api.bulkTasks(get().token, request);
+      // Refetched rather than patched in place. A scope sweep resolves its set
+      // server-side so the client doesn't know which rows went, and completing
+      // recurring tasks mints replacements that only the server can name.
+      await get().loadTasks();
+      get().loadStats();
+      return result.completed ?? result.deleted ?? 0;
+    } catch (e: any) {
+      throw new Error(errMsg(e, 'Bulk action failed.'));
     }
   },
 
@@ -519,6 +565,31 @@ export const usePersonalAssistantStore = create<PAState>((set, get) => ({
     if (!trimmed) return;
     const note = await api.addNote(get().token, trimmed, category?.trim() || undefined);
     set((s) => ({ notes: [note, ...s.notes] }));
+  },
+
+  updateNote: async (id, patch) => {
+    const prev = get().notes;
+    // Optimistic: an edit is a correction, and watching it lag is the thing
+    // that makes people wonder whether it saved.
+    set({ notes: prev.map((n) => (n.id === id ? { ...n, ...patch } : n)) });
+    try {
+      const updated = await api.updateNote(get().token, id, patch);
+      set((s) => ({ notes: s.notes.map((n) => (n.id === id ? updated : n)) }));
+    } catch (e: any) {
+      set({ notes: prev }); // rollback
+      throw new Error(errMsg(e, 'Failed to save that note.'));
+    }
+  },
+
+  deleteNote: async (id) => {
+    const prev = get().notes;
+    set({ notes: prev.filter((n) => n.id !== id) }); // optimistic
+    try {
+      await api.deleteNote(get().token, id);
+    } catch (e: any) {
+      set({ notes: prev }); // rollback
+      throw new Error(errMsg(e, 'Failed to delete that note.'));
+    }
   },
 
   // The digest schedule and the approvals inbox used to live here. Both are

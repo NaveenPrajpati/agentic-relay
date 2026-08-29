@@ -11,15 +11,20 @@ import { BASE_URL } from '@/services/api';
 import type {
   Agenda,
   AgentResult,
+  BulkTaskRequest,
+  BulkTaskResult,
   MemoryItem,
   Note,
+  NotePatch,
   PendingApproval,
   QueryResponse,
   StreamEvent,
   Task,
+  TaskCreateInput,
   TaskFilters,
   TaskPatch,
   TaskStats,
+  TriggerPatch,
   TriggerState,
 } from './types';
 
@@ -105,11 +110,12 @@ export async function getApprovals(token: Token): Promise<PendingApproval[]> {
   return (res.data.result ?? []) as PendingApproval[];
 }
 
-/** GET /tasks — optionally filtered by status / priority. */
+/** GET /tasks — optionally filtered by status / priority / originating agent. */
 export async function getTasks(token: Token, filters: TaskFilters = {}): Promise<Task[]> {
   const params: Record<string, string> = {};
   if (filters.status) params.status = filters.status;
   if (filters.priority) params.priority = filters.priority;
+  if (filters.source) params.source = filters.source;
   const res = await apiClient(token).get(`${PA}/tasks`, { params });
   return (res.data.result ?? []) as Task[];
 }
@@ -124,6 +130,19 @@ export async function getAgenda(token: Token): Promise<Agenda> {
 export async function getStats(token: Token): Promise<TaskStats> {
   const res = await apiClient(token).get(`${PA}/tasks/stats`);
   return res.data.result as TaskStats;
+}
+
+/**
+ * POST /tasks — create a task directly, with no agent turn.
+ *
+ * The counterpart to describing one to the assistant. That path classifies the
+ * intent and then extracts the fields, which is two model calls and a second or
+ * two — worth it for "remind me to call the dentist on Friday", pure overhead
+ * for someone who already knows the four fields and has typed them.
+ */
+export async function createTask(token: Token, input: TaskCreateInput): Promise<Task> {
+  const res = await apiClient(token).post(`${PA}/tasks`, input);
+  return res.data.result as Task;
 }
 
 /** GET /tasks/{id} */
@@ -149,9 +168,32 @@ export async function deleteTask(token: Token, id: string): Promise<void> {
   await apiClient(token).delete(`${PA}/tasks/${id}`);
 }
 
+/**
+ * POST /tasks/bulk — complete or delete many tasks in one request.
+ *
+ * Clearing a finished week used to be one HTTP round trip per task, fired off a
+ * list screen with no way to report which of them failed.
+ */
+export async function bulkTasks(token: Token, body: BulkTaskRequest): Promise<BulkTaskResult> {
+  const res = await apiClient(token).post(`${PA}/tasks/bulk`, body);
+  return res.data.result as BulkTaskResult;
+}
+
 /** GET /trigger — current digest schedule: on/off, the hour, and the next run. */
 export async function getTrigger(token: Token): Promise<TriggerState> {
   const res = await apiClient(token).get(`${PA}/trigger`);
+  return res.data.result as TriggerState;
+}
+
+/**
+ * PUT /trigger — set the digest's delivery settings.
+ *
+ * The scheduler has always fired at each user's own `schedule_hour` in their own
+ * `timezone`; nothing ever let them choose either, so the hour was whatever the
+ * router hard-coded and the zone defaulted to UTC.
+ */
+export async function setTrigger(token: Token, patch: TriggerPatch): Promise<TriggerState> {
+  const res = await apiClient(token).put(`${PA}/trigger`, patch);
   return res.data.result as TriggerState;
 }
 
@@ -174,6 +216,24 @@ export async function addNote(token: Token, content: string, category?: string):
     ...(category ? { category } : {}),
   });
   return res.data.result as Note;
+}
+
+/**
+ * PUT /notes/{id} — correct a remembered fact.
+ *
+ * Notes feed straight into the prompt behind every reply, so a fact the
+ * extractor misheard keeps being applied. They were append-only until the
+ * server started minting ids, and the only fix was to add a contradicting note
+ * beside the wrong one and hope the model preferred the newer.
+ */
+export async function updateNote(token: Token, id: string, patch: NotePatch): Promise<Note> {
+  const res = await apiClient(token).put(`${PA}/notes/${id}`, patch);
+  return res.data.result as Note;
+}
+
+/** DELETE /notes/{id} — forget a fact. */
+export async function deleteNote(token: Token, id: string): Promise<void> {
+  await apiClient(token).delete(`${PA}/notes/${id}`);
 }
 
 /** GET /memory — recallable personal facts. */

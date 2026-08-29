@@ -46,6 +46,8 @@ export default function TaskDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editingDue, setEditingDue] = useState(false);
+  /** Which task the form fields were last filled from. */
+  const [seededFrom, setSeededFrom] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -53,14 +55,25 @@ export default function TaskDetailScreen() {
     loadSubtasks(id);
   }, [id]);
 
-  // Seed the form once the task is available (and not while editing).
-  useEffect(() => {
-    if (task && !dirty) {
-      setTitle(task.title);
-      setDetails(task.details ?? '');
-      setPriority(task.priority);
-    }
-  }, [task]);
+  /**
+   * Seed the form once the task arrives.
+   *
+   * Adjusted during render rather than in an effect. The effect version set
+   * three pieces of state after paint, which renders the empty form for a frame
+   * and then replaces it — React's own guidance for deriving state from
+   * changing props, and what the `set-state-in-effect` rule is pointing at.
+   *
+   * Keyed on the task id, so it fills exactly once per task: a re-seed on every
+   * `task` identity change would overwrite an in-progress edit each time the
+   * store replaced the object (a save, a background refresh).
+   */
+  if (task && seededFrom !== task.id) {
+    setSeededFrom(task.id);
+    setTitle(task.title);
+    setDetails(task.details ?? '');
+    setPriority(task.priority);
+    setDirty(false);
+  }
 
   const handleSave = async () => {
     if (!id || !task) return;

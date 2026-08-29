@@ -1,3 +1,4 @@
+import NoteRow from '@/features/personal-assistant/components/NoteRow';
 import { usePersonalAssistantStore } from '@/features/personal-assistant/store';
 import type { Note } from '@/features/personal-assistant/types';
 import { useRouter } from 'expo-router';
@@ -16,7 +17,8 @@ const UNCATEGORIZED = 'General';
 
 export default function NotesScreen() {
   const router = useRouter();
-  const { notes, notesLoading, notesError, loadNotes, addNote } = usePersonalAssistantStore();
+  const { notes, notesLoading, notesError, loadNotes, addNote, updateNote, deleteNote } =
+    usePersonalAssistantStore();
 
   const [content, setContent] = useState('');
   const [category, setCategory] = useState('');
@@ -173,14 +175,15 @@ export default function NotesScreen() {
               {cat}
             </Text>
             {items.map((n, i) => (
-              <View key={i} className="mb-2 rounded-xl border border-gray-200 bg-white p-4">
-                <Text className="text-sm text-gray-800">{n.content}</Text>
-                {!!n.created_at && (
-                  <Text className="mt-1 text-xs text-gray-400">
-                    {new Date(n.created_at).toLocaleDateString()}
-                  </Text>
-                )}
-              </View>
+              // Keyed by id where there is one. The index fallback covers a note
+              // the server has not yet backfilled an id for; those are also the
+              // ones NoteRow renders read-only.
+              <NoteRow
+                key={n.id ?? `${cat}-${i}`}
+                note={n}
+                onSave={(patch) => updateNote(n.id!, patch)}
+                onDelete={() => deleteNote(n.id!)}
+              />
             ))}
           </View>
         ))}
