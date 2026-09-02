@@ -268,20 +268,31 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
       )}
 
       <View className="flex-row items-center gap-3 border-t border-gray-100 px-4 py-3">
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-violet-100">
-          <Text className="text-sm font-bold text-violet-700">
-            {(user?.name || user?.email || 'G').slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-        <View className="flex-1">
-          <Text numberOfLines={1} className="text-xs font-semibold text-gray-400">
-            {user?.name || 'Guest'}
-          </Text>
-          <Text numberOfLines={1} className="text-[10px] text-gray-400">
-            {user?.is_guest ? 'Guest workspace' : user?.email}
-          </Text>
-        </View>
-        <TouchableOpacity onPress={logout} hitSlop={8}>
+        {/* The identity block is the way into account settings — the
+            conventional place to look for them, and the only route to
+            deleting an account. Sign-out keeps its own button beside it, since
+            it is the far more frequent action of the two. */}
+        <TouchableOpacity
+          onPress={() => router.push('/account')}
+          className="flex-1 flex-row items-center gap-3"
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Account settings">
+          <View className="h-9 w-9 items-center justify-center rounded-full bg-violet-100">
+            <Text className="text-sm font-bold text-violet-700">
+              {(user?.name || user?.email || 'G').slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+          <View className="flex-1">
+            <Text numberOfLines={1} className="text-xs font-semibold text-gray-400">
+              {user?.name || 'Guest'}
+            </Text>
+            <Text numberOfLines={1} className="text-[10px] text-gray-400">
+              {user?.is_guest ? 'Guest workspace' : user?.email}
+            </Text>
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={logout} hitSlop={8} accessibilityLabel="Sign out">
           <LogOutIcon size={16} color="#9ca3af" />
         </TouchableOpacity>
       </View>

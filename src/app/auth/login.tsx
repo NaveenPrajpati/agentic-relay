@@ -1,5 +1,6 @@
 import { useAuth } from '@/context/AuthContext';
-import { useRouter } from 'expo-router';
+import { openLanding } from '@/navigation/apps';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +15,9 @@ import {
 
 export default function LoginScreen() {
   const router = useRouter();
+  // Only forwarded onward — where a successful sign-in *lands* is the root
+  // layout's call, for all of the ways out of this screen at once.
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const { login, createGuest } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -53,9 +57,7 @@ export default function LoginScreen() {
     <KeyboardAvoidingView
       className="flex-1 bg-gray-50"
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1 }}
-        keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         <View className="flex-1 items-center justify-center px-6 py-12">
           <View className="mb-8 h-16 w-16 items-center justify-center rounded-2xl bg-indigo-600">
             <Text className="text-3xl text-white">🤖</Text>
@@ -130,10 +132,28 @@ export default function LoginScreen() {
 
             <View className="flex-row items-center justify-center gap-1">
               <Text className="text-sm text-gray-500">Don't have an account?</Text>
-              <TouchableOpacity onPress={() => router.replace('/auth/signup')}>
+              <TouchableOpacity
+                onPress={() =>
+                  // Carry the destination across, or someone who arrives from a
+                  // landing card without an account loses it at this hop and is
+                  // dropped on the launcher after signing up.
+                  router.replace({
+                    pathname: '/auth/signup',
+                    params: redirect ? { redirect } : {},
+                  })
+                }>
                 <Text className="text-sm font-semibold text-indigo-600"> Sign up</Text>
               </TouchableOpacity>
             </View>
+
+            {/*
+              The landing screen is public, so someone can arrive here by tapping
+              a card there rather than by starting here. Getting in is a replace
+              with no back gesture, so without this link that trip is one-way.
+            */}
+            <TouchableOpacity onPress={openLanding} className="mt-5 items-center">
+              <Text className="text-sm font-medium text-gray-500">← Back to home</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>

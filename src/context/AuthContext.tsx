@@ -1,9 +1,9 @@
 import { clearLearningCache } from '@/features/learning/cache';
 import { clearPersonalAssistantCache } from '@/features/personal-assistant/cache';
 import { cancelAllTaskReminders } from '@/features/personal-assistant/reminders';
-import { queryClient } from '@/services/queryClient';
 import { BASE_URL, UserApis } from '@/services/api';
 import { setOnSessionExpired } from '@/services/http';
+import { queryClient } from '@/services/queryClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
@@ -36,6 +36,8 @@ interface AuthContextType {
   fetchMe: () => Promise<void>;
   refreshSession: () => Promise<string | null>;
   logout: () => Promise<void>;
+
+  deleteAccount: (password?: string) => Promise<void>;
 }
 
 const TOKEN_KEY = 'auth_token';
@@ -172,14 +174,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return newToken;
   }, [refreshToken, user]);
 
-  const logout = useCallback(async () => {
-    // Best-effort server-side revocation (invalidates all tokens); always clear
-    // local session even if the call fails or there's no network.
-    try {
-      if (token) await apiClient(token).post(UserApis.logout);
-    } catch {
-      // ignore — local sign-out below is what matters to the user
-    }
+  /**
+   * Everything this device holds for the signed-in account.
+   *
+   * Shared by sign-out and account deletion, which want exactly the same local
+   * teardown and differ only in what they ask the server for first. Keeping it
+   * in one place is what stops a future cache being cleared on one path and
+   * left behind on the other.
+   */
+  const clearLocalSession = useCallback(async () => {
     await AsyncStorage.multiRemove([TOKEN_KEY, REFRESH_KEY, USER_KEY]);
     // The learning cache holds this account's roadmaps and digests verbatim, so
     // it goes with the session — otherwise the next person to sign in on this
@@ -198,7 +201,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     setRefreshToken(null);
     setUser(null);
-  }, [token]);
+  }, []);
+
+  /**
+   * Closes the account server-side, then clears the device.
+   *
+   * The order is deliberate and the opposite of `logout`'s tolerance: if the
+   * request fails, this throws and the session is left intact. Wiping the
+   * device on a failed delete would sign someone out of an account that still
+   * exists, with their data still on it, while telling them it was deleted.
+   */
+  const deleteAccount = useCallback(
+    async (password?: string) => {
+      if (!token) throw new Error('You are not signed in.');
+      // A body on DELETE: the password is a credential, and a credential does
+      // not belong in a URL where it would reach logs and history.
+      await apiClient(token).delete(UserApis.me, {
+        data: password ? { password } : {},
+      });
+      await clearLocalSession();
+    },
+    [token, clearLocalSession]
+  );
+
+  const logout = useCallback(async () => {
+    // Best-effort server-side revocation (invalidates all tokens); always clear
+    // local session even if the call fails or there's no network.
+    try {
+      if (token) await apiClient(token).post(UserApis.logout);
+    } catch {
+      // ignore — local sign-out below is what matters to the user
+    }
+    await clearLocalSession();
+  }, [token, clearLocalSession]);
 
   return (
     <AuthContext.Provider
@@ -217,6 +252,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchMe,
         refreshSession,
         logout,
+        deleteAccount,
       }}>
       {children}
     </AuthContext.Provider>

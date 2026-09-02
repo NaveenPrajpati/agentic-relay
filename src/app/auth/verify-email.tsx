@@ -1,4 +1,5 @@
 import { useAuth } from '@/context/AuthContext';
+import { inAppPath } from '@/navigation/apps';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -16,7 +17,13 @@ export default function VerifyEmailScreen() {
   const router = useRouter();
   const { verifyEmail, resendVerification, token } = useAuth();
   // Email is passed from signup / forgot flows: /auth/verify-email?email=...
-  const { email: emailParam } = useLocalSearchParams<{ email?: string }>();
+  // `redirect` rides along with it when the whole trip started from a landing
+  // card, so verifying (or skipping) ends at the product they picked.
+  const { email: emailParam, redirect } = useLocalSearchParams<{
+    email?: string;
+    redirect?: string;
+  }>();
+  const afterVerify = inAppPath(redirect) ?? '/';
   const [email, setEmail] = useState(emailParam ?? '');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -35,7 +42,7 @@ export default function VerifyEmailScreen() {
     try {
       await verifyEmail(email.trim(), code.trim());
       // Logged-in users land back in the app; otherwise send them to sign in.
-      router.replace(token ? '/' : '/auth/login');
+      router.replace(token ? afterVerify : '/auth/login');
     } catch (e: any) {
       setError(e?.response?.data?.detail || 'Invalid or expired code');
     } finally {
@@ -138,7 +145,7 @@ export default function VerifyEmailScreen() {
             </TouchableOpacity>
 
             <View className="flex-row items-center justify-center gap-1">
-              <TouchableOpacity onPress={() => router.replace(token ? '/' : '/auth/login')}>
+              <TouchableOpacity onPress={() => router.replace(token ? afterVerify : '/auth/login')}>
                 <Text className="text-sm font-semibold text-gray-500">
                   {token ? 'Skip for now' : 'Back to sign in'}
                 </Text>

@@ -103,7 +103,7 @@
     "updates": {
       "url": "https://u.expo.dev/8c4be9dd-c310-48e9-b2bd-3c77c79b5c2e",
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "fallbackToCacheTimeout": 15000
     }
   }
 }

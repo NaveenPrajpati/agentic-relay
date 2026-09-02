@@ -23,6 +23,19 @@ export function openLanding() {
   router.replace(LANDING_ENTRY);
 }
 
+/**
+ * A `?redirect=` value, if it is somewhere this app can actually send someone.
+ *
+ * The landing screen's cards carry the destination through the auth flow as a
+ * URL parameter, which on web means it is whatever a link says it is. Only an
+ * in-app absolute path is honoured: `https://…` and `//evil.example` are both
+ * things a browser would follow off-site, which would turn the login screen
+ * into an open redirect. Anything else falls through to the caller's default.
+ */
+export function inAppPath(value?: string) {
+  return value?.startsWith('/') && !value.startsWith('//') ? value : null;
+}
+
 /** Launch the RAG app. */
 export function openRagApp() {
   router.replace(RAG_ENTRY);

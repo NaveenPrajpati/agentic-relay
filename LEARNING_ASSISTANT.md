@@ -1,6 +1,6 @@
 # Learning Assistant
 
-Try it: **https://ai-agents--ai-apps.expo.app/learning**
+Try it: **https://genai-app.netlify.app/learning**
 
 A tutor that doesn't just answer questions. You tell it what you want to learn, and
 it builds you a roadmap, teaches one topic at a time in small daily instalments,
@@ -21,7 +21,7 @@ worked examples first, step by step, straight to the point, or by being asked
 questions. Skippable, and skipping is remembered so you're not asked again.
 
 **It proposes a roadmap.** Stages, topics in order, what each one covers, what you
-need before it, and a time estimate. This is a *proposal* — nothing is saved until
+need before it, and a time estimate. This is a _proposal_ — nothing is saved until
 you approve it. Reject it and say what you'd rather have.
 
 **The first topic starts.** Exactly one topic is ever underway. That's what your
@@ -98,7 +98,7 @@ the topic out loud — dictation is fine, rambling is fine — and it's judged o
 whether the ideas are there.
 
 It can't cost you anything: a poor attempt is never held against you, because an
-exercise that can lose you progress is one nobody volunteers for. Doing it *well*
+exercise that can lose you progress is one nobody volunteers for. Doing it _well_
 pushes the topic's next review further out — you've earned a longer gap.
 
 Its real value is what it reveals. A wrong multiple-choice answer tells the
@@ -126,7 +126,7 @@ memory of last week's quiz.
 ## What it learns about you
 
 Every wrong answer — from digest checks, checkpoints and reviews alike — feeds one
-picture of what you *believe*, not just what you missed. Several mistakes that
+picture of what you _believe_, not just what you missed. Several mistakes that
 point the same way become a named misunderstanding.
 
 You can read those on the **Insights** screen: what it looks like you think, and
@@ -146,7 +146,7 @@ comes back later rather than immediately.
 question to come back to. Unresolved questions lead the list, because coming back
 to them is the point of writing them down. They survive a roadmap being edited.
 
-**Progress you can trust.** The percentage counts topics you've *passed*.
+**Progress you can trust.** The percentage counts topics you've _passed_.
 
 Alongside it is a **mastery** figure, and it answers a different question: not how
 far through you are, but how well you're holding what you've been tested on. It is
@@ -156,7 +156,7 @@ can read 99% while nineteen topics are untouched, and that's the honest number:
 you're holding what you've done, and you've barely started.
 
 Within that, recent attempts weigh more heavily than old ones, and a topic fades
-once its review goes overdue. So it tells you what you know *now*, not what you
+once its review goes overdue. So it tells you what you know _now_, not what you
 knew in week one.
 
 **A finish date.** Tell the assistant how many minutes a day you can give it, and

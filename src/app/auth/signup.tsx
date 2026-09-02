@@ -1,5 +1,5 @@
 import { useAuth } from '@/context/AuthContext';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +14,10 @@ import {
 
 export default function SignupScreen() {
   const router = useRouter();
+  // Where the landing screen was trying to send them, if they came from a card.
+  // Signing up leaves auth by way of verify-email, so it has to be handed on
+  // rather than left here — see `handleSignup`.
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const { signup } = useAuth();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -40,7 +44,10 @@ export default function SignupScreen() {
     try {
       await signup(name.trim(), email.trim(), password);
       // Account is created and signed in; prompt to verify the email (optional).
-      router.replace(`/auth/verify-email?email=${encodeURIComponent(email.trim())}`);
+      router.replace({
+        pathname: '/auth/verify-email',
+        params: { email: email.trim(), ...(redirect ? { redirect } : {}) },
+      });
     } catch (e: any) {
       setError(e?.response?.data?.detail || 'Failed to create account');
     } finally {

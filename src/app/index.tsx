@@ -6,7 +6,8 @@
  * replaces the root stack entry, so choosing a product commits to it, and the
  * way back is that product's own "home" affordance rather than a back gesture.
  */
-import { openAgentsApp, openRagApp } from '@/navigation/apps';
+import { useAuth } from '@/context/AuthContext';
+import { router } from 'expo-router';
 import { ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 /**
@@ -41,6 +42,7 @@ const RAG = {
   iconBg: 'bg-violet-100',
   btnBg: 'bg-violet-600',
   bar: 'bg-violet-500',
+  href: '/rag-chatbot',
 } as const;
 
 /** The three agents the Assistant routes to — each also opens on its own. */
@@ -88,6 +90,7 @@ const CARD_GAP = 20;
 
 export default function LandingScreen() {
   const { width } = useWindowDimensions();
+  const { token } = useAuth();
 
   // Mobile stays single column; web/tablet grows into a 2 or 3 column grid
   // instead of stretching full-width rows across the screen.
@@ -97,15 +100,12 @@ export default function LandingScreen() {
 
   const isGrid = columns > 1;
 
+  function openAgentsApp(href: string) {
+    if (!token) router.replace({ pathname: '/auth/login', params: { redirect: href } });
+    else router.replace(href);
+  }
+
   return (
-    // No drawer above this screen any more, so nothing else is keeping the
-    // header clear of the status bar.
-    //
-    // `flex: 1` goes through `style`, not `className`, as it does on every other
-    // SafeAreaView in the app: this is a third-party component, and the class
-    // that never lands is the one holding the screen open — leaving a host with
-    // no height for the ScrollView inside it, which renders as a blank screen
-    // rather than as an error.
     <SafeAreaView edges={['top']} style={{ flex: 1 }} className="bg-white">
       <ScrollView className="flex-1 bg-gray-50">
         {/* Header */}
@@ -153,7 +153,7 @@ export default function LandingScreen() {
                     {RAG.desc}
                   </Text>
                   <TouchableOpacity
-                    onPress={openRagApp}
+                    onPress={() => openAgentsApp(RAG.href)}
                     className={`${RAG.btnBg} self-start rounded-lg px-4 py-2.5`}
                     activeOpacity={0.8}
                     accessibilityRole="button">

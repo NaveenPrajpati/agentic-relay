@@ -12,6 +12,7 @@ import {
   RagSource,
 } from '@/features/rag/ragTypes';
 import { openAgentsApp, openLanding } from '@/navigation/apps';
+import { router } from 'expo-router';
 import { BASE_URL, RagApis } from '@/services/api';
 import { authedFetch, http } from '@/services/http';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -735,20 +736,30 @@ export default function RagChatbotScreen() {
         <ArrowRightIcon size={14} color="#9ca3af" />
       </TouchableOpacity>
       <View className="flex-row items-center gap-3 border-t border-gray-100 px-4 py-3">
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-violet-100">
-          <Text className="text-sm font-bold text-violet-700">
-            {(user?.name || user?.email || 'G').slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-        <View className="flex-1">
-          <Text numberOfLines={1} className="text-xs font-semibold text-gray-800">
-            {user?.name || 'Guest'}
-          </Text>
-          <Text numberOfLines={1} className="text-[10px] text-gray-400">
-            {user?.is_guest ? 'Guest workspace' : user?.email}
-          </Text>
-        </View>
-        <TouchableOpacity onPress={logout} hitSlop={8}>
+        {/* Account settings live at the root rather than in either product, so
+            RAG links to the same screen the agent drawer does — this app has no
+            drawer of its own to hide them behind. */}
+        <TouchableOpacity
+          onPress={() => router.push('/account')}
+          className="flex-1 flex-row items-center gap-3"
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Account settings">
+          <View className="h-9 w-9 items-center justify-center rounded-full bg-violet-100">
+            <Text className="text-sm font-bold text-violet-700">
+              {(user?.name || user?.email || 'G').slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+          <View className="flex-1">
+            <Text numberOfLines={1} className="text-xs font-semibold text-gray-800">
+              {user?.name || 'Guest'}
+            </Text>
+            <Text numberOfLines={1} className="text-[10px] text-gray-400">
+              {user?.is_guest ? 'Guest workspace' : user?.email}
+            </Text>
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={logout} hitSlop={8} accessibilityLabel="Sign out">
           <LogOutIcon size={16} color="#9ca3af" />
         </TouchableOpacity>
       </View>
