@@ -1,20 +1,8 @@
-/**
- * The landing screen — a launcher, not a screen inside either app.
- *
- * It lives at `app/index`, outside both route groups, so it has no drawer over
- * it and no app behind it. Every card here launches: `@/navigation/apps`
- * replaces the root stack entry, so choosing a product commits to it, and the
- * way back is that product's own "home" affordance rather than a back gesture.
- */
 import { useAuth } from '@/context/AuthContext';
 import { router } from 'expo-router';
 import { ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-/**
- * The supervisor sits above the three agents rather than beside them, so it gets
- * a featured card instead of a grid slot — the grid below is the specialist
- * tools you can still open directly.
- */
+
 const FEATURED = {
   href: '/assistant',
   emoji: '✨',
@@ -28,12 +16,6 @@ const FEATURED = {
   ],
 } as const;
 
-/**
- * The RAG chatbot is its own product, not one of the Assistant's skills: it has
- * its own data (documents you upload), its own interaction model, and since the
- * navigator split, its own route group. It gets a peer card rather than a slot
- * in the skills grid, and the button launches it instead of pushing it.
- */
 const RAG = {
   emoji: '🤖',
   title: 'RAG Chatbot',
@@ -45,7 +27,6 @@ const RAG = {
   href: '/rag-chatbot',
 } as const;
 
-/** The three agents the Assistant routes to — each also opens on its own. */
 const SKILLS = [
   {
     href: '/learning',
@@ -82,18 +63,10 @@ const SKILLS = [
 const CONTENT_MAX_WIDTH = 1180;
 const CARD_GAP = 20;
 
-// Push registration used to live here, which tied it to visiting the launcher —
-// and this screen unmounts the moment any card is tapped, since launching
-// replaces the root entry. It now sits in the root layout, above every world,
-// where it can also outlive a screen long enough to act on a tap. See
-// `@/features/notifications/push`.
-
 export default function LandingScreen() {
   const { width } = useWindowDimensions();
   const { token } = useAuth();
 
-  // Mobile stays single column; web/tablet grows into a 2 or 3 column grid
-  // instead of stretching full-width rows across the screen.
   const columns = width >= 1024 ? 3 : width >= 700 ? 2 : 1;
   const contentWidth = Math.min(width, CONTENT_MAX_WIDTH);
   const cardWidth = columns === 1 ? '100%' : (contentWidth - CARD_GAP * (columns - 1)) / columns;
@@ -108,7 +81,6 @@ export default function LandingScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1 }} className="bg-white">
       <ScrollView className="flex-1 bg-gray-50">
-        {/* Header */}
         <View className="items-center border-b border-gray-200 bg-white px-6 py-10">
           <View style={{ width: '100%', maxWidth: CONTENT_MAX_WIDTH }}>
             <View className="mb-3 flex-row items-center gap-2 self-start rounded-full bg-violet-50 px-3 py-1">
@@ -128,7 +100,6 @@ export default function LandingScreen() {
           </View>
         </View>
 
-        {/* RAG — its own product, so it leads and stands apart from the skills. */}
         <View className="items-center px-4 pt-6">
           <View
             className="w-full overflow-hidden rounded-2xl border border-gray-100 bg-white"

@@ -3,28 +3,6 @@ import { useColors } from '@/components/ui/theme';
 import { Drawer, DrawerToggleButton } from 'expo-router/drawer';
 import { useWindowDimensions } from 'react-native';
 
-/**
- * The agent suite's own navigator.
- *
- * Everything the supervisor can reach lives here, and only that:
- *
- *  - the RAG chatbot used to be a drawer entry, but it is a separate product
- *    with its own data and its own shell, so it owns `app/(rag)` instead;
- *  - the landing screen used to be this drawer's `index`, but it is the
- *    launcher *for* these apps rather than one of them, so it owns `app/index`.
- *
- * Both are reached by relaunching, not by navigating — see `@/navigation/apps`.
- *
- * The session guard and splash handling stay in the root layout — by the time
- * this mounts there is a token.
- */
-
-/**
- * With the landing screen gone there is no `index` here, so the drawer's
- * default screen has to be named. Without this the anchor falls to whichever
- * route sorts first, which would open the drawer on a specialist skill rather
- * than on the assistant that routes to all of them.
- */
 export const unstable_settings = { anchor: 'assistant' };
 
 export default function AgentsLayout() {
