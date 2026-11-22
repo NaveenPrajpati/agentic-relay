@@ -6,6 +6,7 @@ import * as Updates from 'expo-updates';
 import { ChevronLeftIcon, LogOutIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface NavItem {
   href: string;
@@ -111,6 +112,7 @@ function getInitials(user: { first_name?: string; last_name?: string; name?: str
 export default function DrawerContent(props: DrawerContentComponentProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const [expiry, setExpiry] = useState(() => formatExpiry(user?.expires_at ?? null));
 
@@ -165,7 +167,11 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
   }, [user]);
 
   return (
-    <View className="flex-1 bg-gray-800" style={{ paddingTop: Platform.OS !== 'web' ? 40 : 0 }}>
+    // The real insets rather than a fixed 40: a Dynamic Island phone needs ~59 on
+    // top, and the sign-out row at the foot otherwise sits on the home indicator.
+    <View
+      className="flex-1 bg-gray-800"
+      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       {/* Header — the way out of the suite and back to the launcher. That is a
           relaunch, not a drawer route, so it doesn't go through
           `handleNavigate` and never renders as "active". */}
@@ -210,7 +216,10 @@ export default function DrawerContent(props: DrawerContentComponentProps) {
       {/* Nav items */}
       <DrawerContentScrollView
         // {...props}
-        contentContainerStyle={{ flexGrow: 1 }}
+        // DrawerContentScrollView pads itself by the safe-area insets, as if it
+        // were the whole drawer. Here it's the middle of one — the root above
+        // already holds both insets — so its own copy would be a second gap.
+        contentContainerStyle={{ flexGrow: 1, paddingTop: 12, paddingBottom: 12 }}
         style={{ backgroundColor: 'transparent' }}>
         {NAV_ITEMS.map((item) => (
           <View key={item.href}>

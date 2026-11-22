@@ -15,7 +15,7 @@ const STORAGE_KEY = 'ui.scheme';
  * `Appearance.setColorScheme` is the whole implementation. The browser has no
  * writable equivalent (react-native-web's Appearance is read-only: calling
  * `setColorScheme` there throws), so web puts a class on <html> instead, which
- * the `:root.dark` / `:root.light` rules key off.
+ * the `:root.dark` / `:root.light` rules in `web-theme.css` key off.
  */
 function apply(scheme: Scheme) {
   if (Platform.OS === 'web') {

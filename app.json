@@ -15,7 +15,6 @@
     },
     "plugins": [
       "expo-router",
-      "react-native-enriched-markdown",
       "expo-status-bar",
       "expo-notifications",
       [
@@ -78,7 +77,7 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.agenticrelay",
+      "bundleIdentifier": "com.solidauto.agenticrelay",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }

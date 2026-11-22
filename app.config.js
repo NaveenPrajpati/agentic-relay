@@ -18,6 +18,12 @@ const path = require('path');
  * Anything unrecognised falls through to app.json untouched, which holds
  * production's identity — the same values the `production` entry below restates.
  *
+ * `id` is the Android package; `iosId` is the iOS bundle identifier. They differ
+ * because the iOS ids are registered under the `com.solidauto` prefix on the
+ * Apple Developer account, while Android keeps the ids already on Play / Firebase.
+ * The iOS widget extension (`<iosId>.ExpoWidgetsTarget`) and App Group
+ * (`group.<iosId>`) are derived from `iosId` by the expo-widgets plugin.
+ *
  * `scheme` varies too, and has to: it is claimed per-install, not per-id, so
  * three apps declaring `agenticrelay://` leave Android free to hand a widget tap to
  * whichever of them it decides owns the scheme. The deep link is read back off
@@ -28,14 +34,21 @@ const VARIANTS = {
   development: {
     name: 'Agentic Relay (d)',
     id: 'com.agenticrelay.dev',
+    iosId: 'com.solidauto.agenticrelay.dev',
     scheme: 'agenticrelay.dev',
   },
   preview: {
     name: 'Agentic Relay (p)',
     id: 'com.agenticrelay.preview',
+    iosId: 'com.solidauto.agenticrelay.preview',
     scheme: 'agenticrelay.preview',
   },
-  production: { name: 'Agentic Relay', id: 'com.agenticrelay', scheme: 'agenticrelay' },
+  production: {
+    name: 'Agentic Relay',
+    id: 'com.agenticrelay',
+    iosId: 'com.solidauto.agenticrelay',
+    scheme: 'agenticrelay',
+  },
 };
 
 /**
@@ -78,7 +91,7 @@ module.exports = ({ config, projectRoot }) => {
     ...config,
     name: variant.name,
     scheme: variant.scheme,
-    ios: { ...config.ios, bundleIdentifier: variant.id },
+    ios: { ...config.ios, bundleIdentifier: variant.iosId },
     android: { ...config.android, package: variant.id },
   };
 };

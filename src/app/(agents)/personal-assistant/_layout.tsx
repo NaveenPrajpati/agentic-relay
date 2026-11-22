@@ -1,5 +1,6 @@
 import { useAuth } from '@/context/AuthContext';
 import { usePersonalAssistantStore } from '@/features/personal-assistant/store';
+import { useColors } from '@/components/ui/theme';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -10,6 +11,7 @@ import { ActivityIndicator, View } from 'react-native';
  */
 export default function PersonalAssistantLayout() {
   const { token, isReady } = useAuth();
+  const colors = useColors();
   const setAuthToken = usePersonalAssistantStore((s) => s.setAuthToken);
   const storeToken = usePersonalAssistantStore((s) => s.token);
   const hydrateReminders = usePersonalAssistantStore((s) => s.hydrateReminders);
@@ -52,7 +54,18 @@ export default function PersonalAssistantLayout() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: true, headerBackButtonDisplayMode: 'minimal' }}>
+    <Stack
+      // Themed like the learning stack's header: left at the defaults, iOS draws
+      // a white bar over every pushed screen even in dark mode.
+      screenOptions={{
+        headerShown: true,
+        headerBackButtonDisplayMode: 'minimal',
+        headerStyle: { backgroundColor: colors.bg },
+        headerTintColor: colors.primary,
+        headerTitleStyle: { color: colors.ink },
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: colors.bg },
+      }}>
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="tasks" />
       <Stack.Screen name="task/[id]" />

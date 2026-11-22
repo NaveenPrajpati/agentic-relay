@@ -30,6 +30,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -37,6 +38,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const DOCK_WIDTH = 400;
 /** Gap from the screen edge for the collapsed button. */
 const GUTTER = 16;
+/** The overlay sheet's top edge on a phone — what `top-16` used to say — so the
+ *  page peeks above it. Raised past the status bar where that is taller. */
+const OVERLAY_TOP = 64;
 
 /* ─── Message card sub-components ─── */
 
@@ -544,7 +548,7 @@ export default function ChatBot() {
   // The RAG path answers via the streaming endpoint; every other path uses the
   // plain (non-streaming) POST /query.
   const useStream = source === 'rag';
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [input, setInput] = useState(prefill ?? '');
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState('');
@@ -721,7 +725,13 @@ export default function ChatBot() {
       'border-line bg-surface absolute top-0 right-0 bottom-0 border-l'
     : // Overlay: anchored to the bottom so the input sits under the thumb, with
       // the page peeking above it to keep the context visible.
-      'border-line bg-surface absolute right-0 bottom-0 left-0 top-16 rounded-t-3xl border-t border-x overflow-hidden';
+      'border-line bg-surface absolute right-0 bottom-0 left-0 rounded-t-3xl border-t border-x overflow-hidden';
+
+  // Where the panel's top edge sits in the window. The overlay's KeyboardAvoidingView
+  // measures itself against the panel, not the window, so this is also the offset
+  // it needs — at zero, iOS left the bottom 64pt (the input bar) under the keyboard.
+  // Docked, the panel runs full height and only has to clear the status bar.
+  const panelTop = docked ? 0 : Math.max(OVERLAY_TOP, insets.top + 8);
 
   return (
     <>
@@ -739,7 +749,9 @@ export default function ChatBot() {
         />
       )}
 
-      <View className={panel} style={docked ? { width: DOCK_WIDTH } : undefined}>
+      <View
+        className={panel}
+        style={docked ? { width: DOCK_WIDTH, paddingTop: insets.top } : { top: panelTop }}>
         <View className="border-line flex-row items-center justify-between gap-2 border-b px-4 py-3">
           <View className="flex-1">
             <Text className="text-ink text-[17px] font-extrabold">Tutor</Text>
@@ -764,6 +776,7 @@ export default function ChatBot() {
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={panelTop}
           style={{ flex: 1 }}>
           <ScrollView
             ref={scrollRef}

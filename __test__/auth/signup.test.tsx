@@ -25,7 +25,10 @@ import SignupScreen from '@/app/auth/signup';
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 const mockAuth = { signup: jest.fn() };
 
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({}),
+}));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => mockAuth }));
 
 const NAME = 'john';
@@ -147,12 +150,16 @@ describe('creating the account', () => {
 
     await press(screen, 'Create Account');
 
-    expect(mockRouter.replace).toHaveBeenCalledWith('/auth/verify-email?email=ada%40example.com');
+    expect(mockRouter.replace).toHaveBeenCalledWith({
+      pathname: '/auth/verify-email',
+      params: { email: 'ada@example.com' },
+    });
   });
 
-  it('escapes an address that would otherwise break the query string', async () => {
-    // `+` is legal in an address and decodes to a space; unescaped, the verify
-    // screen would prefill the wrong email and every code would look invalid.
+  it('passes an address with `+` through as a param, not a hand-built query string', async () => {
+    // `+` is legal in an address and decodes to a space in a query string; the
+    // verify screen would then prefill the wrong email and every code would look
+    // invalid. Handing it over as `params` leaves the escaping to the router.
     const screen = await readyToSubmit({
       [EMAIL]: 'ada+signup@example.com',
       [CONFIRM]: 'hunter2!',
@@ -160,9 +167,10 @@ describe('creating the account', () => {
 
     await press(screen, 'Create Account');
 
-    expect(mockRouter.replace).toHaveBeenCalledWith(
-      '/auth/verify-email?email=ada%2Bsignup%40example.com'
-    );
+    expect(mockRouter.replace).toHaveBeenCalledWith({
+      pathname: '/auth/verify-email',
+      params: { email: 'ada+signup@example.com' },
+    });
   });
 
   it('shows a spinner and locks the button while the request is out', async () => {

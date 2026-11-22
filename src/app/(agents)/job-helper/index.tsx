@@ -16,10 +16,10 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  useWindowDimensions,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 const STARTERS = [
@@ -99,15 +99,8 @@ function Bubble({
 
 export default function JobHelperChatScreen() {
   const router = useRouter();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [input, setInput] = useState('');
-
-  // The drawer renders a native header on mobile (see app/(agents)/_layout).
-  // Offset the KeyboardAvoidingView by it so the input bar isn't covered.
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const isMobile = width <= 500;
-  const headerHeight = Platform.OS === 'ios' && isMobile ? insets.top + 44 : 0;
 
   const {
     messages,
@@ -144,7 +137,10 @@ export default function JobHelperChatScreen() {
   };
 
   return (
-    <View className="bg-bg flex-1">
+    // The drawer scene has no native header (`headerShown: false`), so this
+    // screen owns the status-bar inset. Without it the header — menu button
+    // included — sits under the iOS status bar, where taps never land.
+    <SafeAreaView edges={['top']} className="bg-bg flex-1">
       <ScreenHeader
         title="Job Helper"
         subtitle="Find roles, track applications, tailor your resume"
@@ -175,7 +171,6 @@ export default function JobHelperChatScreen() {
         // Android resizes the window automatically (adjustResize), so only iOS
         // needs explicit avoidance — adding it on Android double-counts the gap.
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={headerHeight}
         style={{ flex: 1 }}>
         <ScrollView
           ref={scrollRef}
@@ -283,6 +278,6 @@ export default function JobHelperChatScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 }

@@ -53,7 +53,9 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 const VIOLET = '#7c3aed';
@@ -70,7 +72,7 @@ export default function RagChatbotScreen() {
   const [thinkingSeconds, setThinkingSeconds] = useState(0);
   const [uploadStatus, setUploadStatus] = useState('');
   const [isUploading, setIsUploading] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [asset, setAsset] = useState<DocumentPickerAsset | null>(null);
   const [ingestions, setIngestions] = useState<any[]>([]);
   const [ingestionsLoading, setIngestionsLoading] = useState(true);
@@ -1009,108 +1011,113 @@ export default function RagChatbotScreen() {
   );
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1 }}>
-      <RagFeaturesModal visible={showFeatures} onClose={() => setShowFeatures(false)} />
+    // No native header above this screen, so it owns the status-bar inset —
+    // and the KeyboardAvoidingView sits inside it, at a known offset of zero
+    // from its parent, which is what its keyboard maths assumes.
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#f9fafb' }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}>
+        <RagFeaturesModal visible={showFeatures} onClose={() => setShowFeatures(false)} />
 
-      {/* Source detail modal */}
-      <Modal
-        visible={!!activeSource}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setActiveSource(null)}>
-        <TouchableOpacity
-          className="flex-1 items-center justify-center bg-black/40 px-5"
-          activeOpacity={1}
-          onPress={() => setActiveSource(null)}>
+        {/* Source detail modal */}
+        <Modal
+          visible={!!activeSource}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setActiveSource(null)}>
           <TouchableOpacity
+            className="flex-1 items-center justify-center bg-black/40 px-5"
             activeOpacity={1}
-            className="w-full max-w-lg rounded-2xl bg-white p-5"
-            onPress={() => {}}>
-            <View className="mb-3 flex-row items-center gap-2.5">
-              <View className="h-7 w-7 items-center justify-center rounded-lg bg-violet-600">
-                <Text className="text-xs font-bold text-white">{activeSource?.citation}</Text>
+            onPress={() => setActiveSource(null)}>
+            <TouchableOpacity
+              activeOpacity={1}
+              className="w-full max-w-lg rounded-2xl bg-white p-5"
+              onPress={() => {}}>
+              <View className="mb-3 flex-row items-center gap-2.5">
+                <View className="h-7 w-7 items-center justify-center rounded-lg bg-violet-600">
+                  <Text className="text-xs font-bold text-white">{activeSource?.citation}</Text>
+                </View>
+                <View className="flex-1">
+                  <Text numberOfLines={1} className="text-sm font-bold text-gray-900">
+                    {activeSource?.source}
+                  </Text>
+                  <Text className="text-[13px] text-gray-400">
+                    {activeSource?.page_number != null
+                      ? `Page ${activeSource.page_number}`
+                      : 'Source passage'}
+                    {activeSource?.confidence_score != null
+                      ? ` · score ${activeSource.confidence_score.toFixed(2)}`
+                      : ''}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setActiveSource(null)} hitSlop={8}>
+                  <XIcon size={18} color="#9ca3af" />
+                </TouchableOpacity>
               </View>
-              <View className="flex-1">
-                <Text numberOfLines={1} className="text-sm font-bold text-gray-900">
-                  {activeSource?.source}
+              <ScrollView className="max-h-72 rounded-xl bg-gray-50 p-3">
+                <Text className="text-xs leading-relaxed text-gray-700">
+                  {activeSource?.chunk_text}
                 </Text>
-                <Text className="text-[13px] text-gray-400">
-                  {activeSource?.page_number != null
-                    ? `Page ${activeSource.page_number}`
-                    : 'Source passage'}
-                  {activeSource?.confidence_score != null
-                    ? ` · score ${activeSource.confidence_score.toFixed(2)}`
-                    : ''}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setActiveSource(null)} hitSlop={8}>
-                <XIcon size={18} color="#9ca3af" />
-              </TouchableOpacity>
-            </View>
-            <ScrollView className="max-h-72 rounded-xl bg-gray-50 p-3">
-              <Text className="text-xs leading-relaxed text-gray-700">
-                {activeSource?.chunk_text}
-              </Text>
-            </ScrollView>
+              </ScrollView>
+            </TouchableOpacity>
           </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+        </Modal>
 
-      {isWide ? (
-        <View className="flex-1 flex-row bg-gray-50">
-          {Sidebar}
-          {ChatPanel}
-          {isXWide && devMode && (
-            <View className="border-l border-gray-200 bg-gray-50" style={{ width: 320 }}>
+        {isWide ? (
+          <View className="flex-1 flex-row bg-gray-50">
+            {Sidebar}
+            {ChatPanel}
+            {isXWide && devMode && (
+              <View className="border-l border-gray-200 bg-gray-50" style={{ width: 320 }}>
+                {Insights}
+              </View>
+            )}
+          </View>
+        ) : (
+          <View className="flex-1 bg-gray-50">{ChatPanel}</View>
+        )}
+
+        {/* Sidebar overlay (mobile) */}
+        {!isWide && showSidebar && (
+          <View className="absolute inset-0 flex-row" style={{ zIndex: 50 }}>
+            <View className="bg-white" style={{ width: '85%', maxWidth: 340 }}>
+              <View className="flex-row items-center justify-between border-b border-gray-100 px-5 py-3">
+                <Text className="text-base font-semibold text-gray-900">Menu</Text>
+                <TouchableOpacity onPress={() => setShowSidebar(false)} hitSlop={8}>
+                  <XIcon size={20} color="#9ca3af" />
+                </TouchableOpacity>
+              </View>
+              {Sidebar}
+            </View>
+            <TouchableOpacity
+              className="flex-1 bg-black/30"
+              activeOpacity={1}
+              onPress={() => setShowSidebar(false)}
+            />
+          </View>
+        )}
+
+        {/* Insights overlay (mobile / medium screens) */}
+        {devMode && !isXWide && showInsights && (
+          <View className="absolute inset-0 flex-row justify-end" style={{ zIndex: 50 }}>
+            <TouchableOpacity
+              className="flex-1 bg-black/30"
+              activeOpacity={1}
+              onPress={() => setShowInsights(false)}
+            />
+            <View className="bg-gray-50" style={{ width: '88%', maxWidth: 360 }}>
+              <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-5 py-3">
+                <Text className="text-base font-semibold text-gray-900">Query Insights</Text>
+                <TouchableOpacity onPress={() => setShowInsights(false)} hitSlop={8}>
+                  <XIcon size={20} color="#9ca3af" />
+                </TouchableOpacity>
+              </View>
               {Insights}
             </View>
-          )}
-        </View>
-      ) : (
-        <View className="flex-1 bg-gray-50">{ChatPanel}</View>
-      )}
-
-      {/* Sidebar overlay (mobile) */}
-      {!isWide && showSidebar && (
-        <View className="absolute inset-0 flex-row" style={{ zIndex: 50 }}>
-          <View className="bg-white" style={{ width: '85%', maxWidth: 340 }}>
-            <View className="flex-row items-center justify-between border-b border-gray-100 px-5 py-3">
-              <Text className="text-base font-semibold text-gray-900">Menu</Text>
-              <TouchableOpacity onPress={() => setShowSidebar(false)} hitSlop={8}>
-                <XIcon size={20} color="#9ca3af" />
-              </TouchableOpacity>
-            </View>
-            {Sidebar}
           </View>
-          <TouchableOpacity
-            className="flex-1 bg-black/30"
-            activeOpacity={1}
-            onPress={() => setShowSidebar(false)}
-          />
-        </View>
-      )}
-
-      {/* Insights overlay (mobile / medium screens) */}
-      {devMode && !isXWide && showInsights && (
-        <View className="absolute inset-0 flex-row justify-end" style={{ zIndex: 50 }}>
-          <TouchableOpacity
-            className="flex-1 bg-black/30"
-            activeOpacity={1}
-            onPress={() => setShowInsights(false)}
-          />
-          <View className="bg-gray-50" style={{ width: '88%', maxWidth: 360 }}>
-            <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-5 py-3">
-              <Text className="text-base font-semibold text-gray-900">Query Insights</Text>
-              <TouchableOpacity onPress={() => setShowInsights(false)} hitSlop={8}>
-                <XIcon size={20} color="#9ca3af" />
-              </TouchableOpacity>
-            </View>
-            {Insights}
-          </View>
-        </View>
-      )}
-    </KeyboardAvoidingView>
+        )}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }

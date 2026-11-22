@@ -11,6 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import Toast from 'react-native-toast-message';
 import '../../global.css';
+import '@/components/ui/webTheme';
 
 function RootNavigator() {
   const { token, isReady } = useAuth();

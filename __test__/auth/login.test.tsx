@@ -31,7 +31,10 @@ import LoginScreen from '@/app/auth/login';
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 const mockAuth = { login: jest.fn(), createGuest: jest.fn() };
 
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({}),
+}));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => mockAuth }));
 
 const EMAIL = 'you@example.com';
@@ -254,6 +257,6 @@ describe('links', () => {
 
     await press(screen, ' Sign up');
 
-    expect(mockRouter.replace).toHaveBeenCalledWith('/auth/signup');
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/auth/signup', params: {} });
   });
 });

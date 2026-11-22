@@ -104,7 +104,7 @@ export default function MemoryScreen() {
         refreshControl={
           <RefreshControl
             refreshing={memory.isFetching && !memory.isPending}
-            onRefresh={() => memory.refetch()}
+            onRefresh={() => void memory.refetch()}
           />
         }>
         {memory.isPending && (
