@@ -15,6 +15,7 @@ How the server works internally is documented in the server repo, under
 |---|---|---|
 | **Learning Assistant** | [client/learning-assistant.md](client/learning-assistant.md) | Server: `server/docs/developer/learning-assistant/learning-system.md` |
 | **RAG (Ask your documents)** | [client/rag.md](client/rag.md) | [developer/rag/frontend-integration.md](developer/rag/frontend-integration.md) |
+| **Price Tracker** | [client/price-tracker.md](client/price-tracker.md) | Server: `server/docs/developer/price-tracker/price-tracker.md` |
 
 ## Client docs are in-app screens
 

@@ -85,5 +85,11 @@ export function routeForNotification(data: unknown): string | null {
   // application, so there is no single detail route to open.
   if (type === 'job_followup') return '/job-helper/applications';
 
+  // A price drop names one product, but every tracked product lives on the one
+  // tracker screen, so the id travels as a parameter that marks its card.
+  if (type === 'price_drop') {
+    return `/price-tracker${query({ productId: str(payload.productId) })}`;
+  }
+
   return null;
 }

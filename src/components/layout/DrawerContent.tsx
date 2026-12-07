@@ -20,7 +20,9 @@ interface NavItem {
 
 /**
  * This drawer belongs to the agent suite (`app/(agents)`) and lists only what
- * that suite contains: the Assistant, and the three skills it routes to.
+ * that suite contains: the Assistant, the three skills it routes to, and the
+ * price tracker — a tool of its own that the Assistant does not route to, which
+ * is why it sits beside the Assistant instead of under it.
  *
  * The RAG chatbot is deliberately absent. It is a peer product, not a skill —
  * its own data, its own interaction model, its own navigator — so it is reached
@@ -50,6 +52,12 @@ const NAV_ITEMS: NavItem[] = [
         desc: 'Openings, applications & resume',
       },
     ],
+  },
+  {
+    href: '/price-tracker',
+    emoji: '🏷️',
+    label: 'Price Tracker',
+    desc: 'Flipkart price-drop alerts',
   },
 ];
 

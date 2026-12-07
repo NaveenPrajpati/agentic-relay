@@ -35,6 +35,10 @@ export default function AgentsLayout() {
         name="personal-assistant"
         options={{ drawerLabel: 'Personal Assistant', headerShown: false }}
       />
+      <Drawer.Screen
+        name="price-tracker"
+        options={{ drawerLabel: 'Price Tracker', headerShown: false }}
+      />
     </Drawer>
   );
 }

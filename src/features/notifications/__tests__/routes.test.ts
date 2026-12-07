@@ -84,6 +84,14 @@ describe('the other agents', () => {
       '/job-helper/applications'
     );
   });
+
+  it('routes a price drop to the tracker, marking the product it is about', () => {
+    expect(routeForNotification({ type: 'price_drop', productId: 'p1' })).toBe(
+      '/price-tracker?productId=p1'
+    );
+    // Without an id the tracker is still the right screen.
+    expect(routeForNotification({ type: 'price_drop' })).toBe('/price-tracker');
+  });
 });
 
 describe('payloads this build cannot act on', () => {
