@@ -12,8 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 /**
  * How the assistant works, in the assistant.
  *
- * The same guide that sits in the repo as LEARNING_ASSISTANT.md, bundled by
- * `npm run gen:learning-guide` — one source, so the answer a learner reads here
+ * The same guide that sits in the repo as docs/client/learning-assistant.md, bundled by
+ * `npm run gen:guides` — one source, so the answer a learner reads here
  * can't drift from the one anybody else reads.
  *
  * It earns a screen rather than a modal because most of it only makes sense once

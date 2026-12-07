@@ -1,5 +1,5 @@
 /**
- * Full-screen modal that renders the RAG feature guide (RAG_FEATURES.md) using
+ * Full-screen modal that renders the RAG user guide (docs/client/rag.md) using
  * the shared markdown renderer. Opened from the info button in the RAG chatbot.
  */
 import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';

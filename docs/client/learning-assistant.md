@@ -22,7 +22,9 @@ questions. Skippable, and skipping is remembered so you're not asked again.
 
 **It proposes a roadmap.** Stages, topics in order, what each one covers, what you
 need before it, and a time estimate. This is a _proposal_ — nothing is saved until
-you approve it. Reject it and say what you'd rather have.
+you approve it. Reject it and say what you'd rather have. If you move on and ask for
+something else instead of answering, that proposal is set aside and marked "Not
+saved", so a later tap can't save the wrong one. Ask again for a fresh one.
 
 **The first topic starts.** Exactly one topic is ever underway. That's what your
 daily instalments will be about, and it's why the app never presents you with
@@ -91,6 +93,10 @@ If you don't pass:
 Reopening a topic you'd finished is free. The gate is on claiming knowledge, not on
 withdrawing the claim.
 
+Telling the tutor "I finished pointers" doesn't complete it either. It points you to
+that topic's checkpoint, and it won't switch what you're working on or reopen a topic
+that's already waiting for its checkpoint.
+
 ### Explaining it in your own words
 
 Optional, about thirty seconds, offered when a topic is ready to be completed. Say
@@ -150,7 +156,8 @@ to them is the point of writing them down. They survive a roadmap being edited.
 
 Alongside it is a **mastery** figure, and it answers a different question: not how
 far through you are, but how well you're holding what you've been tested on. It is
-the average across the topics you've actually been graded on — which early on is a
+the average across the topics you've actually been graded on by a checkpoint or a
+review — which early on is a
 small handful — so the tile says how many it's speaking for. Two passed checkpoints
 can read 99% while nineteen topics are untouched, and that's the honest number:
 you're holding what you've done, and you've barely started.
@@ -168,6 +175,14 @@ reordered and everything you'd already completed stays completed.
 
 **Ask about anything, any time.** The tutor panel follows you across the app. Tap a
 topic and it offers to explain it, quiz you on it, or find you resources for it.
+
+- **Quizzes you ask for are practice.** Ask it to quiz you on anything, on or off your
+  roadmap. You see every answer when you submit, and the result never changes your
+  mastery or completes a topic. Only checkpoints and reviews do that.
+- **Resources are real links.** Ask for resources on any subject and every link it
+  gives you came from a live web search, so none are made up. If you don't name a
+  subject, it searches for the topic you're on. Resources about the topic you're on
+  are saved to it, alongside what it already had; anything else is just an answer.
 
 ---
 

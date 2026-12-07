@@ -9,7 +9,7 @@
     "lint": "eslint \"**/*.{js,jsx,ts,tsx}\" && prettier -c \"**/*.{js,jsx,ts,tsx,json}\"",
     "format": "eslint \"**/*.{js,jsx,ts,tsx}\" --fix && prettier \"**/*.{js,jsx,ts,tsx,json}\" --write",
     "web": "expo start --web",
-    "gen:learning-guide": "node scripts/gen-learning-guide.js",
+    "gen:guides": "node scripts/gen-guides.js",
     "test": "jest",
     "test:watch": "jest --watchAll"
   },

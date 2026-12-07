@@ -108,3 +108,21 @@ export function nextTopicOf(roadmap: Roadmap, after?: string): TopicNode | undef
     .sort((a, b) => a.order - b.order)
     .find((t) => t.id !== after && !isCompleted(t) && t.progress_status !== 'skipped');
 }
+
+/**
+ * The reply to "I finished X" in chat.
+ *
+ * Saying so never completes a topic — only its checkpoint does — so the useful
+ * answer is where that checkpoint is. The server reports `checkpoint_required`
+ * for every topic it matched, `already_complete`, or `not_found`; this used to
+ * test for an `updated` it never sends, and so answered every success with
+ * "Topic not found."
+ */
+export function progressReply(logStatus?: string, topicTitle?: string): string {
+  const name = topicTitle ? `"${topicTitle}"` : 'that topic';
+  if (logStatus === 'checkpoint_required')
+    return `Take the checkpoint for ${name} to mark it complete — passing it is what moves it on.`;
+  if (logStatus === 'already_complete')
+    return `${name[0].toUpperCase()}${name.slice(1)} is already complete.`;
+  return "I couldn't match that to a topic on your roadmap.";
+}

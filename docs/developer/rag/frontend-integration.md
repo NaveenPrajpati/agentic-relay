@@ -1,11 +1,21 @@
-# RAG Features & Frontend Integration Guide
+# RAG — frontend integration
 
-What the "Ask your documents" (RAG) system does, and how the frontend talks to it.
-All endpoints live under the `/rag` prefix and require a **Bearer auth token**.
+How the app talks to the "Ask your documents" (RAG) server: endpoints, the streaming
+protocol, data shapes, and how the screen should render them. All endpoints live under
+the `/rag` prefix and require a **Bearer auth token**.
+
+- **Screen:** `src/app/(rag)/rag-chatbot.tsx`, with `src/features/rag/` (pipeline card,
+  insights panel, types).
+- **User guide:** [docs/client/rag.md](../../client/rag.md) — also what the in-app
+  Features modal shows.
+- **Server internals:** `server/docs/developer/rag/rag-system.md` in the server repo.
+
+The screen always shows the developer view: the pipeline card, the insights panel, the
+`Evaluate` switch, and per-answer timing and cache badges. There is no simple/user mode.
 
 ---
 
-## What it does (user-facing features)
+## Features and what backs them
 
 | Feature | What the user sees | Backend |
 |---|---|---|
@@ -18,7 +28,7 @@ All endpoints live under the `/rag` prefix and require a **Bearer auth token**.
 | **Fast, live answers** | Answers stream token-by-token; repeated questions return instantly. | SSE stream + semantic cache |
 | **Best matches first** | Most relevant passages lead the answer. | re-ranking |
 | **Saved conversations** | Chats persist and can be revisited. | `chat_id` + message history |
-| **Multi-format upload** | PDF, text files, and web links. | ingestion pipeline |
+| **Multi-format upload** | PDF, text, Docx, images (OCR, up to 2 MB) and web links. | ingestion pipeline |
 
 ---
 
@@ -30,7 +40,7 @@ All requests send `Authorization: Bearer <token>`.
 `POST /rag/ingest/{action}` → **202 Accepted** (processes in the background)
 
 - `action = "url"` → `multipart/form-data` with field `data` = JSON string `{"url": "https://..."}`
-- `action = anything else` (e.g. `file`) → `multipart/form-data` with a `file` field (PDF or text)
+- `action = anything else` (e.g. `file`) → `multipart/form-data` with a `file` field: PDF, `.txt`, `.docx`, or an image (JPEG, PNG, WebP, BMP, TIFF; **413** over 2 MB; OCR'd, and rejected if no text is found)
 
 **Response**
 ```json

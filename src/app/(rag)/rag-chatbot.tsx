@@ -15,7 +15,6 @@ import { openAgentsApp, openLanding } from '@/navigation/apps';
 import { router } from 'expo-router';
 import { BASE_URL, RagApis } from '@/services/api';
 import { authedFetch, http } from '@/services/http';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { DocumentPickerAsset } from 'expo-document-picker';
 import {
@@ -59,7 +58,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 const VIOLET = '#7c3aed';
-const VIEW_MODE_KEY = 'rag_view_mode'; // 'dev' | 'user' — Developer view is the default
 
 export default function RagChatbotScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -84,20 +82,6 @@ export default function RagChatbotScreen() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [showInsights, setShowInsights] = useState(false);
   const [showFeatures, setShowFeatures] = useState(false);
-
-  // View mode: 'dev' shows the full RAG mechanics (pipeline, insights, eval);
-  // 'user' is a clean chat-only experience. Developer is the default.
-  const [devMode, setDevMode] = useState(true);
-  useEffect(() => {
-    AsyncStorage.getItem(VIEW_MODE_KEY).then((v) => {
-      if (v === 'user') setDevMode(false);
-    });
-  }, []);
-  const switchMode = (dev: boolean) => {
-    setDevMode(dev);
-    if (!dev) setShowInsights(false); // dev-only overlay never lingers in user view
-    AsyncStorage.setItem(VIEW_MODE_KEY, dev ? 'dev' : 'user');
-  };
 
   // Live query insights
   const [sources, setSources] = useState<RagSource[]>([]);
@@ -296,9 +280,7 @@ export default function RagChatbotScreen() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: userMessage,
-          // Eval scores are a developer-view feature — don't spend judge LLM
-          // calls when the panel that shows them is hidden.
-          evaluate: devMode && evaluate,
+          evaluate,
           ingestions: selectedIngestions,
           chat_id: selectedChat,
         }),
@@ -468,32 +450,6 @@ export default function RagChatbotScreen() {
     );
   };
 
-  /* ---------------- View mode toggle (Developer | Simple) ---------------- */
-  const ModeToggle = ({ compact }: { compact?: boolean }) => (
-    <View className="flex-row items-center rounded-xl bg-gray-100 p-0.5">
-      {(
-        [
-          { dev: true, label: compact ? 'Dev' : 'Developer' },
-          { dev: false, label: compact ? 'Simple' : 'Simple' },
-        ] as const
-      ).map((m) => {
-        const active = devMode === m.dev;
-        return (
-          <TouchableOpacity
-            key={m.label}
-            onPress={() => switchMode(m.dev)}
-            activeOpacity={0.8}
-            className={`rounded-[10px] px-3 py-1.5 ${active ? 'bg-white shadow-sm' : ''}`}>
-            <Text
-              className={`text-xs font-semibold ${active ? 'text-violet-700' : 'text-gray-400'}`}>
-              {m.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-
   /* ---------------- Sidebar ---------------- */
   type NavItem = {
     label: string;
@@ -504,13 +460,8 @@ export default function RagChatbotScreen() {
   };
   const navItems: NavItem[] = [
     { label: 'Chat', icon: MessageSquareIcon, active: true },
-    // Platform sections are developer-view concerns; hide them in Simple view.
-    ...(devMode
-      ? [
-          { label: 'Analytics', icon: BarChart3Icon, soon: true },
-          { label: 'Datasets', icon: DatabaseIcon, soon: true },
-        ]
-      : []),
+    { label: 'Analytics', icon: BarChart3Icon, soon: true },
+    { label: 'Datasets', icon: DatabaseIcon, soon: true },
     { label: 'Features', icon: InfoIcon, onPress: () => setShowFeatures(true) },
   ];
 
@@ -798,14 +749,11 @@ export default function RagChatbotScreen() {
             <SparklesIcon size={14} color="#fff" />
           </View>
           <Text className="flex-1 text-base font-bold text-gray-900">RAG Assistant</Text>
-          <ModeToggle compact />
-          {devMode && (
-            <TouchableOpacity
-              onPress={() => setShowInsights(true)}
-              className="rounded-lg bg-gray-100 p-2">
-              <PanelRightIcon size={18} color="#374151" />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={() => setShowInsights(true)}
+            className="rounded-lg bg-gray-100 p-2">
+            <PanelRightIcon size={18} color="#374151" />
+          </TouchableOpacity>
         </View>
       )}
 
@@ -827,8 +775,7 @@ export default function RagChatbotScreen() {
             </Text>
           </View>
           <View className="ml-auto flex-row items-center gap-2.5">
-            <ModeToggle />
-            {devMode && !isXWide && (
+            {!isXWide && (
               <TouchableOpacity
                 onPress={() => setShowInsights(true)}
                 className="flex-row items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2">
@@ -914,15 +861,13 @@ export default function RagChatbotScreen() {
                         {m.cited.length} citation{m.cited.length > 1 ? 's' : ''}
                       </Text>
                     )}
-                    {devMode && (
-                      <View className="flex-row items-center gap-1">
-                        <ClockIcon size={12} color="#9ca3af" />
-                        <Text className="text-xs text-gray-500">
-                          {(m.durationMs / 1000).toFixed(2)}s
-                        </Text>
-                      </View>
-                    )}
-                    {devMode && m.cached && (
+                    <View className="flex-row items-center gap-1">
+                      <ClockIcon size={12} color="#9ca3af" />
+                      <Text className="text-xs text-gray-500">
+                        {(m.durationMs / 1000).toFixed(2)}s
+                      </Text>
+                    </View>
+                    {m.cached && (
                       <Text className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600">
                         Cached
                       </Text>
@@ -950,7 +895,7 @@ export default function RagChatbotScreen() {
           </View>
         )}
 
-        {devMode && pipelineStarted && <RagPipelineCard pipeline={pipeline} live={streaming} />}
+        {pipelineStarted && <RagPipelineCard pipeline={pipeline} live={streaming} />}
       </ScrollView>
 
       {/* Composer */}
@@ -976,24 +921,20 @@ export default function RagChatbotScreen() {
               <TouchableOpacity onPress={() => setShowFeatures(true)} hitSlop={8}>
                 <InfoIcon size={17} color="#6b7280" />
               </TouchableOpacity>
-              {devMode && (
-                <View className="ml-auto flex-row items-center gap-2">
-                  <Text className="text-xs text-gray-500">Evaluate</Text>
-                  <Switch
-                    value={evaluate}
-                    onValueChange={setEvaluate}
-                    trackColor={{ true: VIOLET, false: '#d1d5db' }}
-                    thumbColor="#fff"
-                    {...(Platform.OS === 'web' ? { activeThumbColor: '#fff' } : {})}
-                  />
-                </View>
-              )}
+              <View className="ml-auto flex-row items-center gap-2">
+                <Text className="text-xs text-gray-500">Evaluate</Text>
+                <Switch
+                  value={evaluate}
+                  onValueChange={setEvaluate}
+                  trackColor={{ true: VIOLET, false: '#d1d5db' }}
+                  thumbColor="#fff"
+                  {...(Platform.OS === 'web' ? { activeThumbColor: '#fff' } : {})}
+                />
+              </View>
               <TouchableOpacity
                 onPress={handleSendStream}
                 disabled={!inputText.trim() || loading || streaming}
-                className={`h-10 w-10 items-center justify-center rounded-full ${
-                  devMode ? '' : 'ml-auto'
-                } ${inputText.trim() && !loading && !streaming ? 'bg-violet-600' : 'bg-gray-200'}`}
+                className={`h-10 w-10 items-center justify-center rounded-full ${inputText.trim() && !loading && !streaming ? 'bg-violet-600' : 'bg-gray-200'}`}
                 activeOpacity={0.8}>
                 <SendIcon
                   size={16}
@@ -1068,7 +1009,7 @@ export default function RagChatbotScreen() {
           <View className="flex-1 flex-row bg-gray-50">
             {Sidebar}
             {ChatPanel}
-            {isXWide && devMode && (
+            {isXWide && (
               <View className="border-l border-gray-200 bg-gray-50" style={{ width: 320 }}>
                 {Insights}
               </View>
@@ -1099,7 +1040,7 @@ export default function RagChatbotScreen() {
         )}
 
         {/* Insights overlay (mobile / medium screens) */}
-        {devMode && !isXWide && showInsights && (
+        {!isXWide && showInsights && (
           <View className="absolute inset-0 flex-row justify-end" style={{ zIndex: 50 }}>
             <TouchableOpacity
               className="flex-1 bg-black/30"

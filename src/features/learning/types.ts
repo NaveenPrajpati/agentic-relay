@@ -681,14 +681,18 @@ export type ChatResultData =
       progress: RoadmapProgress;
       guidance?: string;
     }
-  | { intent: 'update_progress'; log_status: string; roadmap: Roadmap }
+  | { intent: 'update_progress'; log_status: string; roadmap: Roadmap; next_topic?: string }
   // `decision` is set once the user answers, which switches the card to a
   // confirmation. Without it the buttons stay live and the same roadmap can be
   // approved twice from a stale bubble.
   | {
       type: 'approval_request';
       proposal: Proposal;
-      decision?: 'approved' | 'rejected';
+      /** `superseded`: the learner sent another message instead of answering.
+       *  That starts a new run on the thread, so this proposal can no longer be
+       *  resumed — and tapping Approve here would resolve whichever proposal is
+       *  pending now, which may be a different roadmap. */
+      decision?: 'approved' | 'rejected' | 'superseded';
       savedRoadmapId?: string;
       /** Saved, but the active-roadmap cap parked it rather than refusing to
        *  store what the learner just built. Silent until it was said out loud:

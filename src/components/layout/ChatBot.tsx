@@ -15,6 +15,7 @@ import type {
   RoadmapProgress,
   SelectedTopic,
 } from '@/features/learning/types';
+import { progressReply } from '@/features/learning/topicActions';
 import { formatMinutes } from '@/features/learning/types';
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { ArrowUpIcon, SparklesIcon, XIcon } from 'lucide-react-native';
@@ -244,7 +245,7 @@ function ProposalCard({
   approving,
 }: {
   proposal: Proposal;
-  decision?: 'approved' | 'rejected';
+  decision?: 'approved' | 'rejected' | 'superseded';
   savedRoadmapId?: string;
   /** The roadmap saved, but the active-roadmap cap parked it. */
   savedParked?: boolean;
@@ -324,6 +325,12 @@ function ProposalCard({
         <View className="bg-surface-alt items-center rounded-xl py-2.5">
           <Text className="text-ink-faint text-[13px] font-medium">Discarded</Text>
         </View>
+      ) : decision === 'superseded' ? (
+        <View className="bg-surface-alt items-center rounded-xl py-2.5">
+          <Text className="text-ink-faint text-[13px] font-medium">
+            Not saved — you moved on. Ask again to get a fresh proposal.
+          </Text>
+        </View>
       ) : (
         <View className="flex-row gap-2">
           <Button label="Approve & save" full loading={approving} onPress={onApprove} />
@@ -397,7 +404,7 @@ function Bubble({
         <View className="mb-3 items-start">
           <View className="bg-surface-alt max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5">
             <Text className="text-ink text-[15px]">
-              {d.log_status === 'updated' ? '✓ Progress updated!' : 'Topic not found.'}
+              {progressReply(d.log_status, d.next_topic)}
             </Text>
           </View>
         </View>

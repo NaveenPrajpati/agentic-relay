@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { isOfflineError } from '../../services/http';
 import { loadOutbox, loadSnapshot, saveOutbox, type QueuedMark } from './cache';
 import * as api from './learningApi';
+import { progressReply } from './topicActions';
 import { syncDigestWidget } from './widgets/sync';
 import type {
   Briefing,
@@ -103,9 +104,18 @@ function interpretResult(result: any): { content: string; msgData: ChatResultDat
     };
   }
   if (result?.intent === 'find_resources') {
+    const suggestions = result.suggestions ?? [];
+    // The server keeps only links a search actually returned, so an empty list
+    // is a real outcome — and it says why. An empty "Resources" card says nothing.
+    if (suggestions.length === 0) {
+      const text =
+        result.topic_explaination ||
+        "I couldn't find free resources for that. Try naming the subject.";
+      return { content: text, msgData: { type: 'plain', text } };
+    }
     return {
       content: 'Here are some resources:',
-      msgData: { intent: 'find_resources', suggestions: result.suggestions ?? [] },
+      msgData: { intent: 'find_resources', suggestions },
     };
   }
   if (result?.intent === 'query_roadmap') {
@@ -129,11 +139,12 @@ function interpretResult(result: any): { content: string; msgData: ChatResultDat
   }
   if (result?.intent === 'update_progress') {
     return {
-      content: result.log_status === 'updated' ? 'Progress updated!' : 'Topic not found.',
+      content: progressReply(result.log_status, result.next_topic),
       msgData: {
         intent: 'update_progress',
         log_status: result.log_status,
         roadmap: result.roadmap,
+        next_topic: result.next_topic,
       },
     };
   }
@@ -821,10 +832,28 @@ export const useLearningStore = create<LearningState>((set, get) => ({
   pendingOnboarding: null,
   sendChatMessage: async (text, roadmapId, stream = false) => {
     const threadId = get().chatThreadId;
+    // Typing instead of answering a proposal starts a new run on the thread, so
+    // the server can no longer resume that proposal. Retire its buttons: left
+    // live, Approve would resolve whichever proposal is pending *next* — a
+    // different roadmap from the one on the card.
+    const staleProposalId = get().pendingProposalMessageId;
     set((s) => ({
-      chatMessages: [...s.chatMessages, { id: genId(), role: 'user', content: text }],
+      chatMessages: [
+        ...s.chatMessages.map((m) =>
+          m.id === staleProposalId &&
+          m.data &&
+          'type' in m.data &&
+          m.data.type === 'approval_request' &&
+          !m.data.decision
+            ? { ...m, data: { ...m.data, decision: 'superseded' as const } }
+            : m
+        ),
+        { id: genId(), role: 'user', content: text },
+      ],
       chatLoading: true,
       chatError: '',
+      pendingProposal: null,
+      pendingProposalMessageId: null,
     }));
 
     // The assistant bubble is created lazily on the first event so the loading
