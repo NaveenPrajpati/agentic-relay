@@ -46,11 +46,27 @@ function query(params: Record<string, string | undefined>): string {
  */
 const DIGEST_TYPES = ['learning_digest', 'learning_revision', 'learning_reteach'];
 
+/**
+ * A spaced-repetition review that has come due. It names the topic due soonest,
+ * and the review is taken on that topic's screen — so it shares the digest
+ * types' destination, but not their fallback: with no topic to address there is
+ * no digest to show either, and Today is where due reviews are listed.
+ */
+const REVIEW_TYPE = 'learning_review';
+
 export function routeForNotification(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null;
   const payload = data as Record<string, unknown>;
   const type = str(payload.type);
   if (!type) return null;
+
+  if (type === REVIEW_TYPE) {
+    const roadmapId = str(payload.roadmapId);
+    const topicId = str(payload.topicId);
+    return roadmapId && topicId
+      ? `/learning/${encodeURIComponent(roadmapId)}/${encodeURIComponent(topicId)}`
+      : '/learning';
+  }
 
   if (DIGEST_TYPES.includes(type)) {
     const roadmapId = str(payload.roadmapId);

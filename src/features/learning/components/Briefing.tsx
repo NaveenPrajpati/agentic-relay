@@ -15,7 +15,7 @@ import { Card } from '@/components/ui/Card';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Text, View } from 'react-native';
 
-import { useLearningStore } from '../store';
+import { useLearning } from '../store';
 import type { Briefing, BriefingAction } from '../types';
 
 /**
@@ -29,7 +29,14 @@ import type { Briefing, BriefingAction } from '../types';
 export function useBriefingAction() {
   const router = useRouter();
   const { generateNextDigest, fetchUnreadDigests, fetchFocus, fetchBriefing, openChat, reviews } =
-    useLearningStore();
+    useLearning(
+      'generateNextDigest',
+      'fetchUnreadDigests',
+      'fetchFocus',
+      'fetchBriefing',
+      'openChat',
+      'reviews'
+    );
 
   return async (action: BriefingAction) => {
     switch (action.kind) {

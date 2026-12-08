@@ -2,7 +2,7 @@ import { SectionLabel } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, DashedCard, InsetCard } from '@/components/ui/Card';
 import { PageBody } from '@/components/ui/Page';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning } from '@/features/learning/store';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
@@ -31,7 +31,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
  */
 export default function QuizScreen() {
   const router = useRouter();
-  const { activeQuiz, quizResult, submitQuiz, clearQuiz } = useLearningStore();
+  const { activeQuiz, quizResult, submitQuiz, clearQuiz } = useLearning(
+    'activeQuiz',
+    'quizResult',
+    'submitQuiz',
+    'clearQuiz'
+  );
   /** Picks by question index. A map rather than an array sized to the questions,
    *  so there is nothing to initialise when a new set arrives. */
   const [picks, setPicks] = useState<Record<number, number>>({});

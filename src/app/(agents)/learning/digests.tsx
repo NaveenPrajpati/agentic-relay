@@ -6,7 +6,7 @@ import ScreenHeader from '@/components/ui/ScreenHeader';
 import SectionNav, { useWideNav } from '@/components/ui/SectionNav';
 import { useColors } from '@/components/ui/theme';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning } from '@/features/learning/store';
 import type { Digest, Roadmap, TopicNode } from '@/features/learning/types';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -231,7 +231,15 @@ export default function DigestsScreen() {
     markDigest,
     roadmaps,
     fetchRoadmaps,
-  } = useLearningStore();
+  } = useLearning(
+    'digests',
+    'digestsLoading',
+    'digestsError',
+    'fetchDigests',
+    'markDigest',
+    'roadmaps',
+    'fetchRoadmaps'
+  );
 
   // Seeded from the route so other screens can send a learner to one topic's
   // digests — "go read your revision tips" has to land on the tips, not on a

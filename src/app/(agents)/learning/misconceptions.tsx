@@ -5,7 +5,7 @@ import { PageBody } from '@/components/ui/Page';
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import SectionNav, { useWideNav } from '@/components/ui/SectionNav';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning } from '@/features/learning/store';
 import type { MisconceptionReport } from '@/features/learning/types';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -82,7 +82,13 @@ function TopicCard({ entry, onOpen }: { entry: MisconceptionReport; onOpen: () =
 export default function MisconceptionsScreen() {
   const router = useRouter();
   const { misconceptions, misconceptionsLoading, fetchMisconceptions, roadmaps, fetchRoadmaps } =
-    useLearningStore();
+    useLearning(
+      'misconceptions',
+      'misconceptionsLoading',
+      'fetchMisconceptions',
+      'roadmaps',
+      'fetchRoadmaps'
+    );
   const [roadmapId, setRoadmapId] = useState<string | null>(null);
   const wide = useWideNav();
 

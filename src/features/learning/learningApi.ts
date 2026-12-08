@@ -268,6 +268,9 @@ export async function getNotes(params?: {
   kind?: NoteKind;
   limit?: number;
   skip?: number;
+  /** Search text. Matched server-side against a note's text and link, and the
+   *  titles of the topic and roadmap it was written on. */
+  q?: string;
 }) {
   const res = await http.get(`/learning/notes`, { params });
   return res.data;
@@ -386,13 +389,17 @@ export async function toggleTrigger() {
 
 /**
  * PATCH /trigger-settings — update the daily digest's enabled flag, send hour,
- * and/or timezone. Upserts, so it works even before the first toggle. The
- * backend validates the hour range and the timezone (zoneinfo).
+ * timezone and/or weekdays. Upserts, so it works even before the first toggle.
+ * The backend validates the hour range and the timezone (zoneinfo).
+ *
+ * `schedule_dow` is Mon=0 .. Sun=6. An empty list means every day; leaving it
+ * out leaves the days as they are.
  */
 export async function updateTriggerSettings(body: {
   enabled?: boolean;
   schedule_hour?: number;
   timezone?: string;
+  schedule_dow?: number[];
 }) {
   const res = await http.patch(`/learning/trigger-settings`, body);
   return res.data;

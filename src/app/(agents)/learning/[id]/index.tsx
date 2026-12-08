@@ -7,7 +7,7 @@ import { useColors } from '@/components/ui/theme';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { PersonalizationPanel } from '@/features/learning/components/PersonalizationPanel';
 import { TopicDot } from '@/features/learning/components/TopicDot';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning } from '@/features/learning/store';
 import {
   groupByStages,
   nextTopicOf,
@@ -41,14 +41,24 @@ export default function RoadmapDetail() {
   const {
     roadmaps,
     roadmapsLoading,
-    fetchRoadmaps,
+    fetchRoadmap,
     submitProgress,
     setSelectedTopic,
     startCheckpoint,
     insights,
     fetchInsights,
     sendChatMessage,
-  } = useLearningStore();
+  } = useLearning(
+    'roadmaps',
+    'roadmapsLoading',
+    'fetchRoadmap',
+    'submitProgress',
+    'setSelectedTopic',
+    'startCheckpoint',
+    'insights',
+    'fetchInsights',
+    'sendChatMessage'
+  );
   const [progressError, setProgressError] = useState('');
   /** Stages the learner has folded away by hand. Finished ones start folded — see
    *  `stageCollapsed` — so this only records deliberate overrides. */
@@ -58,7 +68,9 @@ export default function RoadmapDetail() {
   const roadmap = roadmaps.find((r) => r._id === id);
 
   useEffect(() => {
-    if (!roadmap) fetchRoadmaps();
+    // By id: the list is paged, so a roadmap beyond its first page is not in it
+    // and used to render as "Roadmap not found".
+    if (!roadmap && id) fetchRoadmap(id);
     if (id) fetchInsights(id);
   }, [id]);
 

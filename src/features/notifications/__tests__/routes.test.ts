@@ -22,6 +22,17 @@ describe('learning notifications', () => {
     }
   );
 
+  // A due review is taken on the topic's own screen, same as a lesson is read
+  // there — but with nothing to address it falls back to Today, which lists what
+  // is due, rather than to a digest archive that has nothing to do with it.
+  it('learning_review opens the topic that is due', () => {
+    expect(routeForNotification({ type: 'learning_review', roadmapId: 'r1', topicId: 't1' })).toBe(
+      '/learning/r1/t1'
+    );
+    expect(routeForNotification({ type: 'learning_review', roadmapId: 'r1' })).toBe('/learning');
+    expect(routeForNotification({ type: 'learning_review' })).toBe('/learning');
+  });
+
   it('falls back to the archive when the payload cannot address a topic', () => {
     // The topic route needs both ids. Without them the archive is the only
     // destination that resolves — and `?roadmapId=undefined` is a filter that

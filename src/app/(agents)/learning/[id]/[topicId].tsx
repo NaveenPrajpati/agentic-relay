@@ -10,7 +10,7 @@ import { CheckpointBlockedCard } from '@/features/learning/components/Checkpoint
 import { CheckpointCard } from '@/features/learning/components/CheckpointCard';
 import { FeynmanCard } from '@/features/learning/components/FeynmanCard';
 import { NoteComposer, NoteRow } from '@/features/learning/components/Notes';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning, useLearningStore } from '@/features/learning/store';
 import { nextTopicOf, topicAction, topicStance } from '@/features/learning/topicActions';
 import type { Digest, ExplanationResult, TopicMastery, TopicNode } from '@/features/learning/types';
 import { formatMinutes } from '@/features/learning/types';
@@ -149,7 +149,7 @@ export default function TopicDetail() {
   const {
     roadmaps,
     roadmapsLoading,
-    fetchRoadmaps,
+    fetchRoadmap,
     submitProgress,
     setSelectedTopic,
     checkpoint,
@@ -173,11 +173,44 @@ export default function TopicDetail() {
     addNote,
     toggleNoteResolved,
     removeNote,
+    editNote,
     misconceptions,
     fetchMisconceptions,
     insights,
     fetchInsights,
-  } = useLearningStore();
+  } = useLearning(
+    'roadmaps',
+    'roadmapsLoading',
+    'fetchRoadmap',
+    'submitProgress',
+    'setSelectedTopic',
+    'checkpoint',
+    'checkpointLoading',
+    'checkpointOutcome',
+    'checkpointError',
+    'checkpointBlocked',
+    'startCheckpoint',
+    'submitCheckpoint',
+    'closeCheckpoint',
+    'generateNextDigest',
+    'generatingDigest',
+    'explainTopic',
+    'digests',
+    'fetchDigests',
+    'markDigest',
+    'digestQuizFailures',
+    'notes',
+    'notesLoading',
+    'fetchNotes',
+    'addNote',
+    'toggleNoteResolved',
+    'removeNote',
+    'editNote',
+    'misconceptions',
+    'fetchMisconceptions',
+    'insights',
+    'fetchInsights'
+  );
 
   const [progressError, setProgressError] = useState('');
   const [justFinished, setJustFinished] = useState('');
@@ -191,8 +224,11 @@ export default function TopicDetail() {
   const roadmap = roadmaps.find((r) => r._id === id);
   const topic = roadmap?.topics.find((t) => t.id === topicId);
 
+  // By id, not through the list. A notification can land here for a topic on
+  // an older roadmap, and the list is paged — loading its first page and not
+  // finding this one in it is how a real topic came up as "Topic not found".
   useEffect(() => {
-    if (!roadmap) fetchRoadmaps();
+    if (!roadmap && id) fetchRoadmap(id);
   }, [id]);
 
   // Everything about this one topic, scoped server-side. The store's `digests`
@@ -585,6 +621,7 @@ export default function TopicDetail() {
                   note={n}
                   onToggleResolved={toggleNoteResolved}
                   onDelete={removeNote}
+                  onEdit={editNote}
                 />
               ))}
               <NoteComposer

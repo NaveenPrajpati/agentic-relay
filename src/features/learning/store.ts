@@ -8,6 +8,7 @@
  * All network access is delegated to `learningApi` — no axios/fetch here.
  */
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import { isOfflineError } from '../../services/http';
 import { loadOutbox, loadSnapshot, saveOutbox, type QueuedMark } from './cache';
 import * as api from './learningApi';
@@ -64,6 +65,40 @@ const genId = () =>
     const r = (Math.random() * 16) | 0;
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
+
+/**
+ * What to say while a turn is still running, once the server has said what kind
+ * of turn it is. Keyed on the intent from the stream's `status` event.
+ *
+ * Only the slow ones are named. An explanation starts arriving as text almost
+ * at once, so labelling it would flash a sentence for a fraction of a second;
+ * anything not listed keeps the plain spinner it always had.
+ */
+const TURN_STATUS: Record<string, string> = {
+  create_roadmap: 'Building your roadmap…',
+  modify_roadmap: 'Reworking your roadmap…',
+  find_resources: 'Searching for resources…',
+  quiz: 'Writing a quiz…',
+  submit_quiz: 'Grading your answers…',
+  take_action: 'On it…',
+  query_roadmap: 'Checking where you are…',
+  update_progress: 'Checking where you are…',
+};
+
+export function turnStatus(intent?: string): string {
+  return (intent && TURN_STATUS[intent]) || '';
+}
+
+/**
+ * Whether this runtime can read a response body as it arrives. Asked of the
+ * platform rather than assumed, and asked *before* sending: a turn that was
+ * sent and then turned out to be unreadable has still run on the server, so
+ * retrying it another way would run it twice — a second roadmap proposal, a
+ * second action taken.
+ */
+export function canStreamResponses(): boolean {
+  return typeof Response !== 'undefined' && 'body' in Response.prototype;
+}
 
 /** Maps a structured turn `result` into the bubble's display text + `data`. Pure. */
 function interpretResult(result: any): { content: string; msgData: ChatResultData } {
@@ -204,7 +239,24 @@ type LearningState = {
   roadmaps: Roadmap[];
   roadmapsLoading: boolean;
   roadmapsError: string;
+  /** The list, newest first. Reloads as many as are already on screen, so a
+   *  refresh after "load more" doesn't snap the list back to its first page. */
   fetchRoadmaps: () => Promise<void>;
+  /** How many of `roadmaps` came from the paged list, as opposed to being
+   *  opened individually — it is the `skip` for the next page. */
+  roadmapsListed: number;
+  /** True when the last page came back full, so there may be another. */
+  roadmapsHasMore: boolean;
+  roadmapsLoadingMore: boolean;
+  fetchMoreRoadmaps: () => Promise<void>;
+  /** Ids held because they were opened directly and lie beyond the pages loaded
+   *  so far. Kept apart so a list refresh refreshes them too, rather than
+   *  dropping the roadmap out from under the screen that is showing it. */
+  roadmapsPinned: string[];
+  /** Load one roadmap by id — what a notification or a link to a topic on an
+   *  older roadmap needs. The list is paged; "not in the first page" used to be
+   *  rendered as "Roadmap not found". Resolves to null when it truly isn't there. */
+  fetchRoadmap: (roadmapId: string) => Promise<Roadmap | null>;
   optimisticUpdateTopic: (roadmapId: string, topicId: string, status: ProgressStatus) => void;
   submitProgress: (roadmapId: string, topicId: string, status: ProgressStatus) => Promise<void>;
   /** Park, resume, or archive. Rejects with the server's message when resuming
@@ -236,7 +288,12 @@ type LearningState = {
    *  consolidated view are the same query with different scopes. */
   notes: LearningNote[];
   notesLoading: boolean;
-  fetchNotes: (params?: { roadmapId?: string; topicId?: string; kind?: NoteKind }) => Promise<void>;
+  fetchNotes: (params?: {
+    roadmapId?: string;
+    topicId?: string;
+    kind?: NoteKind;
+    q?: string;
+  }) => Promise<void>;
   addNote: (note: {
     roadmapId: string;
     topicId: string;
@@ -245,6 +302,10 @@ type LearningState = {
     url?: string;
   }) => Promise<void>;
   toggleNoteResolved: (noteId: string) => Promise<void>;
+  /** Change what a note says. Rejects when the save fails, with the note put
+   *  back as it was — the editor stays open on the learner's text rather than
+   *  closing over a change that didn't happen. */
+  editNote: (noteId: string, changes: { body: string; url?: string }) => Promise<void>;
   removeNote: (noteId: string) => Promise<void>;
 
   /** The checkpoint currently open in a topic card, keyed by topic id. */
@@ -285,6 +346,9 @@ type LearningState = {
   chatMessages: ChatMessage[];
   chatThreadId: string;
   chatLoading: boolean;
+  /** What the running turn is doing, once known — "Building your roadmap…".
+   *  Empty until the server names the intent, and again once the turn ends. */
+  chatStatus: string;
   chatError: string;
   pendingProposal: Proposal | null;
   /** Which bubble holds the live proposal, so it can be switched to a
@@ -383,11 +447,18 @@ type LearningState = {
   digestEnabled: boolean;
   digestHour: number;
   digestTimezone: string;
+  /** Weekdays digests go out on, Mon=0 .. Sun=6, sorted. Empty means every day
+   *  — the absence of a restriction, which is how the server stores it too. */
+  digestDays: number[];
   digestLoading: boolean;
   digestSaving: boolean;
   fetchTriggers: () => Promise<void>;
   toggleDigest: () => Promise<void>;
-  saveTriggerSettings: (body: { schedule_hour?: number; timezone?: string }) => Promise<void>;
+  saveTriggerSettings: (body: {
+    schedule_hour?: number;
+    timezone?: string;
+    schedule_dow?: number[];
+  }) => Promise<void>;
 
   /* ─── offline cache ─── */
 
@@ -419,6 +490,19 @@ function findDigest(triggers: Trigger[]): Trigger | undefined {
   return triggers.find((t) => t.action_type === 'learning_digest');
 }
 
+/**
+ * A trigger's weekdays as the sorted list the UI works with. The server stores
+ * "every day" as no field at all, and an older single-day row as a bare number;
+ * all seven days is every day said the long way, so it normalises to empty too
+ * — otherwise picking all seven would read as a change from "every day".
+ */
+export function digestDaysOf(dow: Trigger['schedule_dow']): number[] {
+  const days = [...new Set(dow == null ? [] : Array.isArray(dow) ? dow : [dow])]
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    .sort((a, b) => a - b);
+  return days.length === 7 ? [] : days;
+}
+
 /** Best-effort device IANA timezone, used as the default before any is saved. */
 const deviceTimezone = (() => {
   try {
@@ -427,6 +511,9 @@ const deviceTimezone = (() => {
     return 'UTC';
   }
 })();
+
+/** One page of the roadmap list. Matches the server's default. */
+export const ROADMAP_PAGE = 20;
 
 /** In-flight outbox drain, if any. Module-scoped rather than store state: it is
  *  a concurrency guard, and putting it in the store would re-render every
@@ -437,13 +524,102 @@ export const useLearningStore = create<LearningState>((set, get) => ({
   roadmaps: [],
   roadmapsLoading: false,
   roadmapsError: '',
+  roadmapsListed: 0,
+  roadmapsHasMore: false,
+  roadmapsLoadingMore: false,
+  roadmapsPinned: [],
   fetchRoadmaps: async () => {
     set({ roadmapsLoading: true, roadmapsError: '' });
     try {
-      const data = await api.getRoadmaps();
-      set({ roadmaps: data.result ?? [], reachedServer: true });
+      const limit = Math.max(ROADMAP_PAGE, get().roadmapsListed);
+      const data = await api.getRoadmaps({ limit });
+      const listed: Roadmap[] = data.result ?? [];
+      const inList = new Set(listed.map((r) => r._id));
+
+      // Anything opened by id that the pages don't reach is re-read rather than
+      // dropped or left stale: this runs after a passed checkpoint precisely to
+      // pick up the topic that was just handed the slot, and the roadmap on
+      // screen may be one of these.
+      const held = get().roadmaps;
+      const pinned = (
+        await Promise.all(
+          get()
+            .roadmapsPinned.filter((id) => !inList.has(id))
+            .map(async (id) => {
+              try {
+                return ((await api.getRoadmap(id)).result as Roadmap) ?? null;
+              } catch (e: any) {
+                // Gone is gone. Anything else is the network, and the copy in
+                // hand is better than a screen that says "not found".
+                if (e?.response?.status === 404) return null;
+                return held.find((r) => r._id === id) ?? null;
+              }
+            })
+        )
+      ).filter((r): r is Roadmap => !!r);
+
+      set({
+        roadmaps: [...listed, ...pinned],
+        roadmapsListed: listed.length,
+        roadmapsHasMore: listed.length >= limit,
+        roadmapsPinned: pinned.map((r) => r._id),
+        reachedServer: true,
+      });
     } catch (e: any) {
       set({ roadmapsError: e?.response?.data?.detail ?? 'Failed to load roadmaps' });
+    } finally {
+      set({ roadmapsLoading: false });
+    }
+  },
+  fetchMoreRoadmaps: async () => {
+    if (!get().roadmapsHasMore || get().roadmapsLoadingMore) return;
+    set({ roadmapsLoadingMore: true, roadmapsError: '' });
+    try {
+      const data = await api.getRoadmaps({ limit: ROADMAP_PAGE, skip: get().roadmapsListed });
+      const page: Roadmap[] = data.result ?? [];
+      const inPage = new Set(page.map((r) => r._id));
+      set((s) => {
+        const pinnedIds = new Set(s.roadmapsPinned);
+        // A roadmap opened by id earlier may now arrive as part of a page. It
+        // takes its place in the list, and stops being a special case.
+        const listed = s.roadmaps.filter((r) => !pinnedIds.has(r._id) && !inPage.has(r._id));
+        const pinned = s.roadmaps.filter((r) => pinnedIds.has(r._id) && !inPage.has(r._id));
+        return {
+          roadmaps: [...listed, ...page, ...pinned],
+          roadmapsListed: listed.length + page.length,
+          roadmapsHasMore: page.length >= ROADMAP_PAGE,
+          roadmapsPinned: pinned.map((r) => r._id),
+        };
+      });
+    } catch (e: any) {
+      set({ roadmapsError: e?.response?.data?.detail ?? 'Could not load more roadmaps.' });
+    } finally {
+      set({ roadmapsLoadingMore: false });
+    }
+  },
+  fetchRoadmap: async (roadmapId) => {
+    set({ roadmapsLoading: true });
+    try {
+      const roadmap = ((await api.getRoadmap(roadmapId)).result as Roadmap) ?? null;
+      if (!roadmap) return null;
+      set((s) => {
+        const held = s.roadmaps.some((r) => r._id === roadmapId);
+        return {
+          roadmaps: held
+            ? s.roadmaps.map((r) => (r._id === roadmapId ? roadmap : r))
+            : [...s.roadmaps, roadmap],
+          // Only a roadmap the list hasn't reached needs remembering; one
+          // already in it is refreshed by the list like any other.
+          roadmapsPinned:
+            held || s.roadmapsPinned.includes(roadmapId)
+              ? s.roadmapsPinned
+              : [...s.roadmapsPinned, roadmapId],
+          reachedServer: true,
+        };
+      });
+      return roadmap;
+    } catch {
+      return null;
     } finally {
       set({ roadmapsLoading: false });
     }
@@ -529,6 +705,12 @@ export const useLearningStore = create<LearningState>((set, get) => ({
     // moment the server confirms, not a round trip later.
     set((s) => ({
       roadmaps: s.roadmaps.filter((r) => r._id !== roadmapId),
+      // One fewer in the listed range, or the next "load more" skips past a
+      // roadmap that slid into the gap this one left.
+      roadmapsListed: s.roadmapsPinned.includes(roadmapId)
+        ? s.roadmapsListed
+        : Math.max(s.roadmapsListed - 1, 0),
+      roadmapsPinned: s.roadmapsPinned.filter((id) => id !== roadmapId),
       // Its digests went with it server-side; leaving them queued here would
       // offer the learner tips for a roadmap that no longer exists.
       unreadDigests: s.unreadDigests.filter((d) => d.roadmapId !== roadmapId),
@@ -634,6 +816,24 @@ export const useLearningStore = create<LearningState>((set, get) => ({
       set((s) => ({
         notes: s.notes.map((n) => (n._id === noteId ? { ...n, resolved: !resolved } : n)),
       }));
+    }
+  },
+  editNote: async (noteId, changes) => {
+    const previous = get().notes;
+    const body = changes.body.trim();
+    if (!previous.some((n) => n._id === noteId) || !body) return;
+    const url = changes.url?.trim() || undefined;
+    set({
+      notes: previous.map((n) =>
+        n._id === noteId ? { ...n, body, ...(url !== undefined ? { url } : {}) } : n
+      ),
+    });
+    try {
+      await api.updateNote(noteId, { body, ...(url !== undefined ? { url } : {}) });
+    } catch (e: any) {
+      set({ notes: previous });
+      const detail = e?.response?.data?.detail;
+      throw new Error(typeof detail === 'string' ? detail : 'Could not save that change.');
     }
   },
   removeNote: async (noteId) => {
@@ -826,6 +1026,7 @@ export const useLearningStore = create<LearningState>((set, get) => ({
   chatMessages: [],
   chatThreadId: genId(),
   chatLoading: false,
+  chatStatus: '',
   chatError: '',
   pendingProposal: null,
   pendingProposalMessageId: null,
@@ -851,6 +1052,7 @@ export const useLearningStore = create<LearningState>((set, get) => ({
         { id: genId(), role: 'user', content: text },
       ],
       chatLoading: true,
+      chatStatus: '',
       chatError: '',
       pendingProposal: null,
       pendingProposalMessageId: null,
@@ -896,7 +1098,11 @@ export const useLearningStore = create<LearningState>((set, get) => ({
 
       for await (const event of api.queryStream(body)) {
         // The pause events carry their kind in `type`, matching /query's `status`.
-        if (event.type === 'token') {
+        if (event.type === 'status') {
+          // Says what the turn is doing without opening the bubble: the spinner
+          // stays, with a label beside it, until there is something to show.
+          set({ chatStatus: turnStatus(event.intent) });
+        } else if (event.type === 'token') {
           ensureAssistant();
           streamedText += event.token ?? '';
           patch({ content: streamedText });
@@ -928,7 +1134,7 @@ export const useLearningStore = create<LearningState>((set, get) => ({
       patch({ content: errText, streaming: false });
       set({ chatError: errText });
     } finally {
-      set({ chatLoading: false });
+      set({ chatLoading: false, chatStatus: '' });
     }
   },
   applyTurnEffects: (msgData, messageId) => {
@@ -1042,6 +1248,7 @@ export const useLearningStore = create<LearningState>((set, get) => ({
     set({
       chatMessages: [],
       chatThreadId: genId(),
+      chatStatus: '',
       chatError: '',
       pendingProposal: null,
       pendingProposalMessageId: null,
@@ -1330,6 +1537,7 @@ export const useLearningStore = create<LearningState>((set, get) => ({
   digestEnabled: false,
   digestHour: 8,
   digestTimezone: deviceTimezone,
+  digestDays: [],
   digestLoading: false,
   digestSaving: false,
   fetchTriggers: async () => {
@@ -1342,6 +1550,7 @@ export const useLearningStore = create<LearningState>((set, get) => ({
         // Keep the current defaults when the server hasn't stored these yet.
         ...(digest?.schedule_hour != null ? { digestHour: digest.schedule_hour } : {}),
         ...(digest?.timezone ? { digestTimezone: digest.timezone } : {}),
+        digestDays: digestDaysOf(digest?.schedule_dow),
       });
     } catch {
       // Leave digest state untouched if the trigger state can't be loaded.
@@ -1361,7 +1570,11 @@ export const useLearningStore = create<LearningState>((set, get) => ({
       set({
         ...(body.schedule_hour != null ? { digestHour: body.schedule_hour } : {}),
         ...(body.timezone ? { digestTimezone: body.timezone } : {}),
+        ...(body.schedule_dow ? { digestDays: digestDaysOf(body.schedule_dow) } : {}),
       });
+      // The home screen counts down to the next digest, and which days it goes
+      // out on is what that countdown is computed from.
+      get().fetchFocus();
     } finally {
       set({ digestSaving: false });
     }
@@ -1464,3 +1677,28 @@ export const useLearningStore = create<LearningState>((set, get) => ({
     }
   },
 }));
+
+/**
+ * Subscribe to named slices of the store, and to nothing else.
+ *
+ * `useLearningStore()` with no selector subscribes to the *whole* store: the
+ * component re-renders on every `set`, whichever field moved. Every screen here
+ * read it that way, and the tutor writes `chatMessages` once per streamed token
+ * — so a single explanation re-rendered Today, with every digest card on it,
+ * a few hundred times for a change none of it displays.
+ *
+ * This returns only the keys asked for and compares them shallowly, so a
+ * component re-renders when one of *its* fields changes identity. Actions are
+ * created once and never change, so listing them costs nothing.
+ *
+ *     const { focus, fetchFocus } = useLearning('focus', 'fetchFocus');
+ */
+export function useLearning<K extends keyof LearningState>(...keys: K[]): Pick<LearningState, K> {
+  return useLearningStore(
+    useShallow((state) => {
+      const slice = {} as Pick<LearningState, K>;
+      for (const key of keys) slice[key] = state[key];
+      return slice;
+    })
+  );
+}

@@ -5,7 +5,7 @@ import { useColors } from '@/components/ui/theme';
 import { useAuth } from '@/context/AuthContext';
 import { BriefingActions, useBriefingAction } from '@/features/learning/components/Briefing';
 import { ChatMarkdown } from '@/features/learning/components/Markdown';
-import { useLearningStore } from '@/features/learning/store';
+import { canStreamResponses, useLearning } from '@/features/learning/store';
 import type {
   ChatMessage,
   OnboardingPrompt,
@@ -552,9 +552,14 @@ export default function ChatBot() {
   const onRoadmapDetail = !NAMED.includes(screen);
   const roadmapId = roadmapIdParam ?? (onRoadmapDetail ? screen : undefined);
 
-  // The RAG path answers via the streaming endpoint; every other path uses the
-  // plain (non-streaming) POST /query.
-  const useStream = source === 'rag';
+  // Streamed wherever the runtime can read a response as it arrives, which is
+  // what lets an explanation appear as it is written and a slow turn say what
+  // it is doing ("Building your roadmap…") instead of spinning in silence. The
+  // learning panel used to take the plain POST /query for everything, so none
+  // of the server's streaming reached it. Where the body can't be read, this
+  // falls back to that same plain request — decided before sending, never
+  // after: see `canStreamResponses`.
+  const useStream = source === 'rag' || canStreamResponses();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [input, setInput] = useState(prefill ?? '');
   const [approving, setApproving] = useState(false);
@@ -569,6 +574,7 @@ export default function ChatBot() {
   const {
     chatMessages,
     chatLoading,
+    chatStatus,
     sendChatMessage,
     resolveProposal,
     resolveOnboarding,
@@ -584,16 +590,44 @@ export default function ChatBot() {
     consumeChatPrompt,
     briefing,
     fetchBriefing,
-  } = useLearningStore();
+  } = useLearning(
+    'chatMessages',
+    'chatLoading',
+    'chatStatus',
+    'sendChatMessage',
+    'resolveProposal',
+    'resolveOnboarding',
+    'resetChat',
+    'roadmaps',
+    'selectedTopic',
+    'chatOpen',
+    'chatPrompt',
+    'openChat',
+    'closeChat',
+    'consumeChatPrompt',
+    'briefing',
+    'fetchBriefing'
+  );
   const runBriefingAction = useBriefingAction();
 
   const roadmapTitle = roadmaps.find((r) => r._id === roadmapId)?.title;
   // A selection made on one roadmap must not leak into another's chat.
   const topic = selectedTopic?.roadmapId === roadmapId ? selectedTopic : null;
 
+  // A reply that is still being written. The store drops `chatLoading` the
+  // moment the first token opens the bubble — that is what swaps the spinner
+  // for the text — so on a streamed turn it stops meaning "busy" long before
+  // the turn is over. Sending into a thread that is mid-reply starts a second
+  // run on it, so everything that asks "may I send?" asks this instead.
+  const replying = chatMessages.some((m) => m.streaming);
+  const busy = chatLoading || replying;
+  // How much of the newest message has arrived, so the view follows a reply as
+  // it grows rather than only when a new bubble is added.
+  const tail = chatMessages[chatMessages.length - 1]?.content.length ?? 0;
+
   useEffect(() => {
     scrollRef.current?.scrollToEnd({ animated: false });
-  }, [chatMessages.length, chatLoading]);
+  }, [chatMessages.length, chatLoading, tail]);
 
   // A question handed over by the briefing is sent as though the learner had
   // typed it. One-shot — `consumeChatPrompt` clears as it reads, so re-opening
@@ -618,14 +652,14 @@ export default function ChatBot() {
   }, [openBot]);
 
   const handleSend = () => {
-    if (!input.trim() || chatLoading || !token) return;
+    if (!input.trim() || busy || !token) return;
     const text = input.trim();
     setInput('');
     sendChatMessage(text, roadmapId, useStream);
   };
 
   const handleAsk = (prompt: string) => {
-    if (chatLoading || !token) return;
+    if (busy || !token) return;
     sendChatMessage(prompt, roadmapId, useStream);
   };
 
@@ -813,7 +847,7 @@ export default function ChatBot() {
                       <BriefingActions
                         actions={briefing.actions}
                         onAction={runBriefingAction}
-                        busy={chatLoading}
+                        busy={busy}
                       />
                     </View>
                   </View>
@@ -821,7 +855,7 @@ export default function ChatBot() {
                   {/* Still offered, below the recommendation: the briefing says
                       what matters, these say what else is possible. */}
                   <Text className="text-ink-faint mt-2 mb-2 text-[13px]">Or ask about:</Text>
-                  <Suggestions items={suggestions} onPick={handleAsk} disabled={chatLoading} />
+                  <Suggestions items={suggestions} onPick={handleAsk} disabled={busy} />
                   {!!emptyStateHint && (
                     <Text className="text-ink-faint mt-3 text-[13px] leading-relaxed">
                       {emptyStateHint}
@@ -836,7 +870,7 @@ export default function ChatBot() {
                   <Text className="text-ink mb-4 text-center text-[15px]">
                     Hi — ask me anything, or try:
                   </Text>
-                  <Suggestions items={suggestions} onPick={handleAsk} disabled={chatLoading} />
+                  <Suggestions items={suggestions} onPick={handleAsk} disabled={busy} />
                   {!!emptyStateHint && (
                     <Text className="text-ink-faint mt-4 text-center text-[13px] leading-relaxed">
                       {emptyStateHint}
@@ -860,8 +894,12 @@ export default function ChatBot() {
 
             {chatLoading && (
               <View className="mb-3 items-start">
-                <View className="bg-surface-alt rounded-2xl rounded-tl-sm px-4 py-3">
+                <View
+                  className="bg-surface-alt flex-row items-center gap-2 rounded-2xl rounded-tl-sm px-4 py-3"
+                  accessibilityRole="progressbar"
+                  accessibilityLabel={chatStatus || 'Thinking'}>
                   <ActivityIndicator size="small" color={colors.inkFaint} />
+                  {!!chatStatus && <Text className="text-ink-faint text-[13px]">{chatStatus}</Text>}
                 </View>
               </View>
             )}
@@ -879,7 +917,7 @@ export default function ChatBot() {
               topic={topic}
               roadmapTitle={roadmapTitle}
               onAsk={handleAsk}
-              disabled={chatLoading}
+              disabled={busy}
             />
           )}
 
@@ -915,14 +953,14 @@ export default function ChatBot() {
               />
               <TouchableOpacity
                 onPress={handleSend}
-                disabled={!input.trim() || chatLoading}
+                disabled={!input.trim() || busy}
                 className={`h-11 w-11 items-center justify-center rounded-full ${
-                  !input.trim() || chatLoading ? 'bg-surface-alt' : 'bg-primary'
+                  !input.trim() || busy ? 'bg-surface-alt' : 'bg-primary'
                 }`}
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel="Send">
-                {chatLoading ? (
+                {busy ? (
                   <ActivityIndicator size="small" color={colors.inkFaint} />
                 ) : (
                   <ArrowUpIcon

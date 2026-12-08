@@ -8,7 +8,7 @@ import SectionNav, { useWideNav } from '@/components/ui/SectionNav';
 import { StatsGrid, type Stat } from '@/components/ui/StatTile';
 import { useColors } from '@/components/ui/theme';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning } from '@/features/learning/store';
 import type { DueReview, LearningStats, Roadmap, RoadmapStatus } from '@/features/learning/types';
 import { isCompleted } from '@/features/learning/types';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -227,13 +227,30 @@ export default function RoadmapsScreen() {
     roadmapsLoading,
     roadmapsError,
     fetchRoadmaps,
+    roadmapsHasMore,
+    roadmapsLoadingMore,
+    fetchMoreRoadmaps,
     setRoadmapStatus,
     removeRoadmap,
     stats,
     fetchStats,
     reviews,
     fetchReviews,
-  } = useLearningStore();
+  } = useLearning(
+    'roadmaps',
+    'roadmapsLoading',
+    'roadmapsError',
+    'fetchRoadmaps',
+    'roadmapsHasMore',
+    'roadmapsLoadingMore',
+    'fetchMoreRoadmaps',
+    'setRoadmapStatus',
+    'removeRoadmap',
+    'stats',
+    'fetchStats',
+    'reviews',
+    'fetchReviews'
+  );
   const [statusBusy, setStatusBusy] = useState<string | null>(null);
   const [statusError, setStatusError] = useState('');
   const colors = useColors();
@@ -392,7 +409,12 @@ export default function RoadmapsScreen() {
             )}
 
             {roadmaps.length > 0 && (
-              <SectionLabel>{`Your roadmaps · ${roadmaps.length}`}</SectionLabel>
+              // The total, not how many happen to be loaded: with more pages to
+              // come, the loaded count reads as "this is all of them".
+              <SectionLabel>{`Your roadmaps · ${Math.max(
+                stats?.roadmaps.total ?? 0,
+                roadmaps.length
+              )}`}</SectionLabel>
             )}
 
             {roadmaps.map((roadmap) => {
@@ -449,6 +471,19 @@ export default function RoadmapsScreen() {
                 </Card>
               );
             })}
+
+            {roadmapsHasMore && roadmaps.length > 0 && (
+              <View className="mt-1 items-center">
+                <Button
+                  label="Show more roadmaps"
+                  variant="secondary"
+                  size="sm"
+                  loading={roadmapsLoadingMore}
+                  loadingLabel="Loading…"
+                  onPress={() => fetchMoreRoadmaps()}
+                />
+              </View>
+            )}
           </PageBody>
         </ScrollView>
       </View>

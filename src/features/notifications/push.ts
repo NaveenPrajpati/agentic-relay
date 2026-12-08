@@ -120,8 +120,14 @@ export function usePushNotifications({
       .then((pushToken) => {
         if (!pushToken || cancelled) return;
         // Mapped to the user server-side via the auth header, so the device is
-        // re-registered whenever the session changes hands.
-        return apiClient(token).patch(UserApis.pushToken, { expo_push_token: pushToken });
+        // re-registered whenever the session changes hands. The server keeps one
+        // token per device, so registering this one leaves the account's other
+        // phone or tablet receiving; `platform` is recorded beside it so a
+        // delivery problem can be told apart by OS.
+        return apiClient(token).patch(UserApis.pushToken, {
+          expo_push_token: pushToken,
+          platform: Platform.OS,
+        });
       })
       .catch((err) => console.warn('[push] token registration failed', err));
 

@@ -1,7 +1,7 @@
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import SectionNav, { useWideNav } from '@/components/ui/SectionNav';
 import { useColors } from '@/components/ui/theme';
-import { useLearningStore } from '@/features/learning/store';
+import { digestDaysOf, useLearning } from '@/features/learning/store';
 import type {
   Difficulty,
   ExplanationStyle,
@@ -105,6 +105,9 @@ const EMPTY_FORM: FormState = {
   known_topics: '',
 };
 
+/** Indexed the way the server counts them: Mon=0 .. Sun=6. */
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
@@ -202,12 +205,28 @@ export default function SettingsScreen() {
     digestEnabled,
     digestHour,
     digestTimezone,
+    digestDays,
     digestLoading,
     digestSaving,
     fetchTriggers,
     toggleDigest,
     saveTriggerSettings,
-  } = useLearningStore();
+  } = useLearning(
+    'memory',
+    'memoryLoading',
+    'fetchMemory',
+    'saveMemory',
+    'deleteMemory',
+    'digestEnabled',
+    'digestHour',
+    'digestTimezone',
+    'digestDays',
+    'digestLoading',
+    'digestSaving',
+    'fetchTriggers',
+    'toggleDigest',
+    'saveTriggerSettings'
+  );
 
   const colors = useColors();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -221,6 +240,8 @@ export default function SettingsScreen() {
   // triggers load and saved back via PATCH /trigger-settings.
   const [hour, setHour] = useState(digestHour);
   const [tz, setTz] = useState(digestTimezone);
+  // Empty means every day, here as in the store.
+  const [days, setDays] = useState<number[]>(digestDays);
   const [scheduleSaved, setScheduleSaved] = useState(false);
   const [scheduleError, setScheduleError] = useState('');
 
@@ -232,16 +253,28 @@ export default function SettingsScreen() {
   useEffect(() => {
     setHour(digestHour);
     setTz(digestTimezone);
-  }, [digestHour, digestTimezone]);
+    setDays(digestDays);
+  }, [digestHour, digestTimezone, digestDays]);
 
-  const scheduleDirty = hour !== digestHour || tz.trim() !== digestTimezone;
+  // Compared as the store normalises them, so ticking all seven days — every
+  // day, said the long way — is not a change from "every day".
+  const pickedDays = digestDaysOf(days);
+  const scheduleDirty =
+    hour !== digestHour || tz.trim() !== digestTimezone || pickedDays.join() !== digestDays.join();
+
+  const toggleDay = (day: number) =>
+    setDays((d) => (d.includes(day) ? d.filter((x) => x !== day) : [...d, day]));
 
   const formatHour = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
   const handleSaveSchedule = async () => {
     setScheduleError('');
     try {
-      await saveTriggerSettings({ schedule_hour: hour, timezone: tz.trim() });
+      await saveTriggerSettings({
+        schedule_hour: hour,
+        timezone: tz.trim(),
+        schedule_dow: pickedDays,
+      });
       setScheduleSaved(true);
       setTimeout(() => setScheduleSaved(false), 2000);
     } catch (e: any) {
@@ -386,6 +419,23 @@ export default function SettingsScreen() {
                   activeOpacity={0.7}>
                   <Text className="text-ink-soft text-lg font-semibold">+</Text>
                 </TouchableOpacity>
+              </View>
+
+              <Text className="text-ink-faint mt-4 mb-0.5 text-xs font-semibold">Days</Text>
+              <Text className="text-ink-faint mb-2 text-xs">
+                {pickedDays.length === 0
+                  ? 'Every day. Pick days to get lessons only on those.'
+                  : `${pickedDays.length} ${pickedDays.length === 1 ? 'day' : 'days'} a week. Reviews that fall due are announced on these days too.`}
+              </Text>
+              <View className="flex-row flex-wrap gap-1.5">
+                {WEEKDAYS.map((label, day) => (
+                  <Chip
+                    key={label}
+                    label={label}
+                    on={days.includes(day)}
+                    onPress={() => toggleDay(day)}
+                  />
+                ))}
               </View>
 
               <Text className="text-ink-faint mt-4 mb-1 text-xs font-semibold">Timezone</Text>

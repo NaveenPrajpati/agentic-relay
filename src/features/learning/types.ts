@@ -723,6 +723,9 @@ export type Trigger = {
   schedule_hour?: number;
   /** IANA timezone name, e.g. 'Asia/Kolkata'. */
   timezone?: string;
+  /** Weekdays it may fire on, Mon=0 .. Sun=6. Absent means every day. A bare
+   *  number is the older single-day form some rows still carry. */
+  schedule_dow?: number | number[];
   createdAt?: string;
   updatedAt?: string;
 };

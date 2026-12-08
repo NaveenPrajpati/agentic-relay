@@ -1,11 +1,19 @@
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import SectionNav, { useWideNav } from '@/components/ui/SectionNav';
 import { NOTE_KINDS, NoteRow } from '@/features/learning/components/Notes';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning } from '@/features/learning/store';
 import type { NoteKind } from '@/features/learning/types';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { useColors } from '@/components/ui/theme';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 /**
@@ -14,13 +22,32 @@ import { SafeAreaView } from 'react-native-safe-area-context';
  */
 export default function NotesScreen() {
   const router = useRouter();
-  const { notes, notesLoading, fetchNotes, toggleNoteResolved, removeNote } = useLearningStore();
+  const { notes, notesLoading, fetchNotes, toggleNoteResolved, removeNote, editNote } = useLearning(
+    'notes',
+    'notesLoading',
+    'fetchNotes',
+    'toggleNoteResolved',
+    'removeNote',
+    'editNote'
+  );
+  const colors = useColors();
   const [kind, setKind] = useState<NoteKind | null>(null);
+  // What is in the box, and what has been asked of the server. Two values so a
+  // request goes out when the learner pauses, not on every keystroke.
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
 
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Searched server-side: the list is capped at the newest hundred, and
+  // filtering that page here would report "nothing found" for an older note.
   useFocusEffect(
     useCallback(() => {
-      fetchNotes(kind ? { kind } : undefined);
-    }, [kind])
+      fetchNotes({ ...(kind ? { kind } : {}), ...(query ? { q: query } : {}) });
+    }, [kind, query])
   );
 
   // Questions worth revisiting are the point of writing them down, so unresolved
@@ -34,9 +61,26 @@ export default function NotesScreen() {
     <SafeAreaView edges={['top']} style={{ flex: 1 }} className="bg-bg">
       <ScreenHeader
         title="My notes"
-        subtitle={`${notes.length} saved across your roadmaps`}
+        subtitle={
+          query
+            ? `${notes.length} matching “${query}”`
+            : `${notes.length} saved across your roadmaps`
+        }
         showMenu={!wide}>
         <SectionNav />
+
+        <TextInput
+          className="border-line bg-surface text-ink mt-2 rounded-lg border px-3 py-2 text-[13px]"
+          placeholder="Search notes, topics, roadmaps…"
+          placeholderTextColor={colors.inkFaint}
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          accessibilityLabel="Search notes"
+        />
 
         {/* Kind filters are a second, narrower axis than the section nav, so they
             sit under it rather than competing with it. */}
@@ -80,7 +124,19 @@ export default function NotesScreen() {
           </View>
         )}
 
-        {!notesLoading && notes.length === 0 && (
+        {/* A search that found nothing is not an empty notebook, and telling
+            someone with forty notes to go and write their first one is wrong. */}
+        {!notesLoading && notes.length === 0 && !!query && (
+          <View className="border-line bg-surface items-center rounded-xl border border-dashed p-8">
+            <Text className="text-ink mb-1 text-base font-semibold">Nothing matches “{query}”</Text>
+            <Text className="text-ink-faint text-center text-sm leading-relaxed">
+              Search looks at what a note says, its link, and the topic and roadmap it was written
+              on.
+            </Text>
+          </View>
+        )}
+
+        {!notesLoading && notes.length === 0 && !query && (
           <View className="border-line bg-surface items-center rounded-xl border border-dashed p-10">
             <Text className="mb-2 text-4xl">📝</Text>
             <Text className="text-ink mb-1 text-base font-semibold">Nothing saved yet</Text>
@@ -106,6 +162,7 @@ export default function NotesScreen() {
                   showSource
                   onToggleResolved={toggleNoteResolved}
                   onDelete={removeNote}
+                  onEdit={editNote}
                 />
               </TouchableOpacity>
             ))}
@@ -129,6 +186,7 @@ export default function NotesScreen() {
                   showSource
                   onToggleResolved={toggleNoteResolved}
                   onDelete={removeNote}
+                  onEdit={editNote}
                 />
               </TouchableOpacity>
             ))}

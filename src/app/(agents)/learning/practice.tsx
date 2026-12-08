@@ -6,7 +6,7 @@ import ScreenHeader from '@/components/ui/ScreenHeader';
 import SectionNav, { useWideNav } from '@/components/ui/SectionNav';
 import { useColors } from '@/components/ui/theme';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning } from '@/features/learning/store';
 import type { PracticeResult } from '@/features/learning/types';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -36,7 +36,15 @@ export default function PracticeScreen() {
     startPractice,
     submitPractice,
     clearPractice,
-  } = useLearningStore();
+  } = useLearning(
+    'practice',
+    'practiceResult',
+    'practiceLoading',
+    'practiceError',
+    'startPractice',
+    'submitPractice',
+    'clearPractice'
+  );
 
   /** Picks by question index — a map, so a new deck needs nothing initialised. */
   const [picks, setPicks] = useState<Record<number, number>>({});

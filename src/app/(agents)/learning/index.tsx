@@ -10,7 +10,7 @@ import { StatsGrid, type Stat } from '@/components/ui/StatTile';
 import { useColors } from '@/components/ui/theme';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { BriefingCard, useBriefingAction } from '@/features/learning/components/Briefing';
-import { useLearningStore } from '@/features/learning/store';
+import { useLearning, useLearningStore } from '@/features/learning/store';
 import type {
   BlockedReason,
   Digest,
@@ -348,7 +348,26 @@ export default function LearningHome() {
     briefing,
     briefingLoading,
     fetchBriefing,
-  } = useLearningStore();
+  } = useLearning(
+    'unreadDigests',
+    'fetchUnreadDigests',
+    'markDigest',
+    'digestQuizFailures',
+    'stats',
+    'fetchStats',
+    'reviews',
+    'fetchReviews',
+    'focus',
+    'fetchFocus',
+    'generateNextDigest',
+    'cacheSavedAt',
+    'reachedServer',
+    'pendingMarks',
+    'flushPendingMarks',
+    'briefing',
+    'briefingLoading',
+    'fetchBriefing'
+  );
   const runBriefingAction = useBriefingAction();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
