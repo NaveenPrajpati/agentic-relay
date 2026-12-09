@@ -2,7 +2,9 @@ import { Badge, SectionLabel } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useColors } from '@/components/ui/theme';
+import { toggleLesson, useLessonAudio } from '@/features/learning/audio';
 import { DigestMarkdown } from '@/features/learning/components/Markdown';
+import { digestUtterances } from '@/features/learning/speech';
 import type { Digest, DigestCheckFailure } from '@/features/learning/types';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -63,6 +65,9 @@ function DigestCard({
   const ready = questions.length === 0 || (answered === taps.length && writtenDone);
 
   const sources = digest.resources.filter((r) => !!r.url);
+  // Only whether *this* lesson is the one playing, so a lesson elsewhere moving
+  // on to its next point doesn't re-render every card on the screen.
+  const listening = useLessonAudio((a) => a.playing === digest._id);
 
   return (
     <Card className="mb-3">
@@ -96,7 +101,19 @@ function DigestCard({
             })}
           </Text>
         </View>
-        <Badge label={digest.kind === 'revision' ? 'REVISION' : 'NEW'} tone="primary" square />
+        <View className="items-end gap-1.5">
+          <Badge label={digest.kind === 'revision' ? 'REVISION' : 'NEW'} tone="primary" square />
+          <TouchableOpacity
+            onPress={() => toggleLesson(digest._id, () => digestUtterances(digest))}
+            activeOpacity={0.7}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={listening ? 'Stop reading aloud' : 'Read this lesson aloud'}>
+            <Text className="text-primary text-[13px] font-semibold">
+              {listening ? '■ Stop' : '🔊 Listen'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View className="mt-3 gap-1.5">

@@ -1,6 +1,13 @@
 import { BASE_URL } from '@/services/api';
 import http, { authedFetch } from '@/services/http';
-import type { DigestStatus, NoteKind, ProgressStatus, RoadmapStatus, StreamEvent } from './types';
+import type {
+  CardRating,
+  DigestStatus,
+  NoteKind,
+  ProgressStatus,
+  RoadmapStatus,
+  StreamEvent,
+} from './types';
 
 const LR = `${BASE_URL}/learning`;
 
@@ -239,6 +246,47 @@ export async function submitPractice(
   answers: { question: number; answer: number }[]
 ) {
   const res = await http.post(`/learning/practice/submit`, { quizId, answers });
+  return res.data;
+}
+
+/**
+ * POST /topics/:topicId/exercise — the practice exercise underway on a topic,
+ * or a new one. `fresh` asks for a different exercise instead of resuming.
+ * 409 on a topic that hasn't been started.
+ */
+export async function startExercise(topicId: string, roadmapId: string, fresh = false) {
+  const res = await http.post(`/learning/topics/${topicId}/exercise`, { roadmapId, fresh });
+  return res.data;
+}
+
+/** POST /exercises/:id/submit — grade an answer against the rubric. */
+export async function submitExercise(exerciseId: string, answer: string) {
+  const res = await http.post(`/learning/exercises/${exerciseId}/submit`, { answer });
+  return res.data;
+}
+
+/** POST /exercises/:id/solution — open the worked solution. A later pass on
+ *  this exercise is graded but not recorded on the topic. */
+export async function revealExerciseSolution(exerciseId: string) {
+  const res = await http.post(`/learning/exercises/${exerciseId}/solution`);
+  return res.data;
+}
+
+/** GET /cards — flashcards due now, most overdue first. */
+export async function getDueCards(params?: { roadmapId?: string; limit?: number }) {
+  const res = await http.get(`/learning/cards`, { params });
+  return res.data;
+}
+
+/** POST /cards/:id/review — rate a card; returns it rescheduled. */
+export async function reviewCard(cardId: string, rating: CardRating) {
+  const res = await http.post(`/learning/cards/${cardId}/review`, { rating });
+  return res.data;
+}
+
+/** DELETE /cards/:id — drop a card the learner doesn't want. */
+export async function deleteCard(cardId: string) {
+  const res = await http.delete(`/learning/cards/${cardId}`);
   return res.data;
 }
 

@@ -8,6 +8,7 @@ import { useColors } from '@/components/ui/theme';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { CheckpointBlockedCard } from '@/features/learning/components/CheckpointBlockedCard';
 import { CheckpointCard } from '@/features/learning/components/CheckpointCard';
+import { ExerciseCard } from '@/features/learning/components/ExerciseCard';
 import { FeynmanCard } from '@/features/learning/components/FeynmanCard';
 import { NoteComposer, NoteRow } from '@/features/learning/components/Notes';
 import { useLearning, useLearningStore } from '@/features/learning/store';
@@ -97,6 +98,7 @@ function StatusStrip({ topic, mastery }: { topic: TopicNode; mastery?: TopicMast
         />
       )}
       {!!topic.feynman_passed && <Badge square label="🎙 Explained" tone="success" />}
+      {!!topic.exercise_passed && <Badge square label="🛠 Applied" tone="success" />}
     </View>
   );
 }
@@ -178,6 +180,14 @@ export default function TopicDetail() {
     fetchMisconceptions,
     insights,
     fetchInsights,
+    exercise,
+    exerciseResult,
+    exerciseLoading,
+    exerciseError,
+    startExercise,
+    submitExercise,
+    revealExerciseSolution,
+    closeExercise,
   } = useLearning(
     'roadmaps',
     'roadmapsLoading',
@@ -209,7 +219,15 @@ export default function TopicDetail() {
     'misconceptions',
     'fetchMisconceptions',
     'insights',
-    'fetchInsights'
+    'fetchInsights',
+    'exercise',
+    'exerciseResult',
+    'exerciseLoading',
+    'exerciseError',
+    'startExercise',
+    'submitExercise',
+    'revealExerciseSolution',
+    'closeExercise'
   );
 
   const [progressError, setProgressError] = useState('');
@@ -255,6 +273,13 @@ export default function TopicDetail() {
     }
     return () => setSelectedTopic(null);
   }, [roadmap?._id, topic?.id]);
+
+  // An exercise belongs to the topic it was opened on. Opening another topic
+  // shouldn't show — or let them submit to — the last one's.
+  useEffect(() => {
+    const open = useLearningStore.getState().exercise;
+    if (open && open.topicId !== topicId) closeExercise();
+  }, [topicId]);
 
   useEffect(() => {
     if (!justFinished) return;
@@ -499,6 +524,23 @@ export default function TopicDetail() {
                 />
               )}
             </Card>
+
+            {/* Once anything has been taught: there is nothing to apply before. */}
+            {(stance.started || stance.ready || stance.done) && (
+              <ExerciseCard
+                title={topic.title}
+                exercise={exercise?.topicId === topic.id ? exercise : null}
+                result={exercise?.topicId === topic.id ? exerciseResult : null}
+                busy={exerciseLoading}
+                error={exerciseError}
+                onStart={(fresh) => startExercise(topic.id, roadmap._id, fresh)}
+                onSubmit={(answer) => {
+                  submitExercise(answer);
+                }}
+                onReveal={() => revealExerciseSolution()}
+                onClose={closeExercise}
+              />
+            )}
 
             {/* Finishing a topic should hand over the next one rather than
                 leaving the learner to go back and hunt for it. */}

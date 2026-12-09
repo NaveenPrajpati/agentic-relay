@@ -9,7 +9,9 @@ import SectionNav, { useWideNav } from '@/components/ui/SectionNav';
 import { StatsGrid, type Stat } from '@/components/ui/StatTile';
 import { useColors } from '@/components/ui/theme';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { toggleLesson, useLessonAudio } from '@/features/learning/audio';
 import { BriefingCard, useBriefingAction } from '@/features/learning/components/Briefing';
+import { digestUtterances } from '@/features/learning/speech';
 import { useLearning, useLearningStore } from '@/features/learning/store';
 import type {
   BlockedReason,
@@ -299,6 +301,33 @@ function FocusCard({
   );
 }
 
+/** Reads every waiting lesson aloud in turn. One queue id, so the card-level
+ *  buttons stop it and it stops them — there is only one voice. */
+function ListenToAll({ digests }: { digests: Digest[] }) {
+  const playing = useLessonAudio((a) => a.playing === 'today');
+  return (
+    <TouchableOpacity
+      onPress={() =>
+        toggleLesson('today', () =>
+          digests.flatMap((d, i) => [
+            `Lesson ${i + 1} of ${digests.length}.`,
+            ...digestUtterances(d),
+          ])
+        )
+      }
+      activeOpacity={0.7}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={
+        playing ? 'Stop reading aloud' : `Read all ${digests.length} lessons aloud`
+      }>
+      <Text className="text-primary text-[13px] font-semibold">
+        {playing ? '■ Stop' : `🔊 Listen to all ${digests.length}`}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 /** Nothing waiting — said as an achievement, with the way back in. */
 function CaughtUp({ hasRoadmaps }: { hasRoadmaps: boolean }) {
   const router = useRouter();
@@ -568,9 +597,30 @@ export default function LearningHome() {
               </TouchableOpacity>
             )}
 
+            {(stats?.cards_due ?? 0) > 0 && (
+              <TouchableOpacity
+                onPress={() => router.push('/learning/cards')}
+                className="border-primary bg-primary-soft mb-3 flex-row items-center justify-between gap-2 rounded-xl border px-3.5 py-3"
+                activeOpacity={0.8}
+                accessibilityRole="button">
+                <Text className="text-primary flex-1 text-[13px] font-medium" numberOfLines={1}>
+                  🃏 {stats!.cards_due} {stats!.cards_due === 1 ? 'flashcard' : 'flashcards'} to
+                  review
+                </Text>
+                <Text className="text-primary text-[13px]">→</Text>
+              </TouchableOpacity>
+            )}
+
             {!!stats?.mastery && <WeakestTopics mastery={stats.mastery} />}
 
-            {!caughtUp && <SectionLabel>Today&apos;s digest</SectionLabel>}
+            {!caughtUp && (
+              <View className="flex-row items-baseline justify-between gap-2">
+                <SectionLabel>Today&apos;s digest</SectionLabel>
+                {/* The whole queue, one lesson after another — the commute use:
+                    phone in a pocket, nothing to tap between lessons. */}
+                {unreadDigests.length > 1 && <ListenToAll digests={unreadDigests} />}
+              </View>
+            )}
 
             {unreadDigests.map((d) => (
               <DigestCard

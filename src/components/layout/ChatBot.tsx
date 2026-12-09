@@ -542,6 +542,7 @@ export default function ChatBot() {
     '',
     'quiz',
     'practice',
+    'cards',
     'digests',
     'settings',
     'notes',

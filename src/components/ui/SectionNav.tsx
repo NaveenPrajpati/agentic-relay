@@ -14,6 +14,9 @@ export const LEARNING_NAV: NavItem[] = [
   // Third because it is a *doing* screen, and the only one that works on a day
   // with nothing waiting — the others below are records to read.
   { label: 'Practice', href: '/learning/practice' },
+  // Beside Practice: both are things to *do* on a day with nothing waiting —
+  // one mixes topics, the other keeps single facts.
+  { label: 'Cards', href: '/learning/cards' },
   { label: 'Digests', href: '/learning/digests' },
   { label: 'Notes', href: '/learning/notes' },
   { label: 'Insights', href: '/learning/misconceptions' },

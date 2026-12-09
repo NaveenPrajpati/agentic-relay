@@ -16,6 +16,8 @@ import { progressReply } from './topicActions';
 import { syncDigestWidget } from './widgets/sync';
 import type {
   Briefing,
+  CardRating,
+  Flashcard,
   ChatMessage,
   ChatResultData,
   Checkpoint,
@@ -23,6 +25,8 @@ import type {
   CheckpointOutcome,
   Digest,
   DigestCheckFailure,
+  Exercise,
+  ExerciseResult,
   DigestMarkResult,
   DigestStatus,
   DueReview,
@@ -272,6 +276,30 @@ type LearningState = {
 
   reviews: DueReview[];
   fetchReviews: () => Promise<void>;
+
+  /** The practice exercise open on the topic screen, and how its last attempt
+   *  went. One at a time, like the checkpoint: it belongs to the topic on
+   *  screen, and the card checks `topicId` before rendering it. */
+  exercise: Exercise | null;
+  exerciseResult: ExerciseResult | null;
+  exerciseLoading: boolean;
+  exerciseError: string;
+  startExercise: (topicId: string, roadmapId: string, fresh?: boolean) => Promise<void>;
+  /** Resolves to the grading, or null when it couldn't be graded — the answer
+   *  stays where it is either way. */
+  submitExercise: (answer: string) => Promise<ExerciseResult | null>;
+  revealExerciseSolution: () => Promise<void>;
+  closeExercise: () => void;
+
+  /** Flashcards due now, the session's queue. `reviewCard` takes the front
+   *  one off and, if it was failed, puts it back at the end — it comes due
+   *  again within minutes, and the session is where it should reappear. */
+  cards: Flashcard[];
+  cardsLoading: boolean;
+  cardsError: string;
+  fetchDueCards: () => Promise<void>;
+  reviewCard: (cardId: string, rating: CardRating) => Promise<void>;
+  deleteCard: (cardId: string) => Promise<void>;
 
   /** What the learner keeps getting wrong, inferred from their attempt history.
    *  Read-only — the analysis runs server-side after each graded attempt. */
@@ -747,6 +775,129 @@ export const useLearningStore = create<LearningState>((set, get) => ({
       set({ misconceptions: [] });
     } finally {
       set({ misconceptionsLoading: false });
+    }
+  },
+
+  exercise: null,
+  exerciseResult: null,
+  exerciseLoading: false,
+  exerciseError: '',
+  startExercise: async (topicId, roadmapId, fresh = false) => {
+    set({ exerciseLoading: true, exerciseError: '' });
+    try {
+      const data = await api.startExercise(topicId, roadmapId, fresh);
+      const exercise: Exercise = data.result;
+      // Resuming brings back how the last attempt went; a fresh one has none.
+      set({ exercise, exerciseResult: exercise.last ?? null });
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail;
+      set({
+        exerciseError:
+          (typeof detail === 'string' ? detail : detail?.message) ??
+          'Could not load an exercise. Try again.',
+      });
+    } finally {
+      set({ exerciseLoading: false });
+    }
+  },
+  submitExercise: async (answer) => {
+    const exercise = get().exercise;
+    if (!exercise) return null;
+    set({ exerciseLoading: true, exerciseError: '' });
+    try {
+      const data = await api.submitExercise(exercise._id, answer);
+      const { exercise: updated, ...result } = data.result as ExerciseResult & {
+        exercise: Exercise;
+      };
+      set({ exercise: updated ?? exercise, exerciseResult: result });
+      // A counted pass is recorded on the topic server-side; mirror it so the
+      // badge appears without a refetch.
+      if (result.passed && result.counted) {
+        set((s) => ({
+          roadmaps: s.roadmaps.map((r) =>
+            r._id === exercise.roadmapId
+              ? {
+                  ...r,
+                  topics: r.topics.map((t) =>
+                    t.id === exercise.topicId ? { ...t, exercise_passed: true } : t
+                  ),
+                }
+              : r
+          ),
+        }));
+      }
+      return result;
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail;
+      set({
+        exerciseError:
+          (typeof detail === 'string' ? detail : detail?.message) ??
+          'Could not grade that. Your answer is still here — try again.',
+      });
+      return null;
+    } finally {
+      set({ exerciseLoading: false });
+    }
+  },
+  revealExerciseSolution: async () => {
+    const exercise = get().exercise;
+    if (!exercise) return;
+    set({ exerciseLoading: true, exerciseError: '' });
+    try {
+      const data = await api.revealExerciseSolution(exercise._id);
+      set({ exercise: data.result ?? exercise });
+    } catch {
+      set({ exerciseError: 'Could not open the solution. Try again.' });
+    } finally {
+      set({ exerciseLoading: false });
+    }
+  },
+  closeExercise: () =>
+    set({ exercise: null, exerciseResult: null, exerciseError: '', exerciseLoading: false }),
+
+  cards: [],
+  cardsLoading: false,
+  cardsError: '',
+  fetchDueCards: async () => {
+    set({ cardsLoading: true, cardsError: '' });
+    try {
+      const data = await api.getDueCards({ limit: 50 });
+      set({ cards: data.result ?? [], reachedServer: true });
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail;
+      set({ cardsError: typeof detail === 'string' ? detail : 'Could not load your cards.' });
+    } finally {
+      set({ cardsLoading: false });
+    }
+  },
+  reviewCard: async (cardId, rating) => {
+    const previous = get().cards;
+    // Off the queue at once: the next card should be on screen the moment a
+    // rating is tapped, not a round trip later.
+    set({ cards: previous.filter((c) => c._id !== cardId) });
+    try {
+      const data = await api.reviewCard(cardId, rating);
+      const card: Flashcard | undefined = data.result;
+      // A failed card is due again in minutes. Back of the queue, so the rest
+      // of the session sits between the learner and seeing it again.
+      if (card && rating === 'again') set((s) => ({ cards: [...s.cards, card] }));
+      // The Today count is derived from the same field.
+      get().fetchStats();
+    } catch (e: any) {
+      set({ cards: previous });
+      const detail = e?.response?.data?.detail;
+      throw new Error(typeof detail === 'string' ? detail : 'Could not save that rating.');
+    }
+  },
+  deleteCard: async (cardId) => {
+    const previous = get().cards;
+    set({ cards: previous.filter((c) => c._id !== cardId) });
+    try {
+      await api.deleteCard(cardId);
+      get().fetchStats();
+    } catch {
+      set({ cards: previous });
+      throw new Error('Could not remove that card.');
     }
   },
 

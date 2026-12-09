@@ -68,6 +68,9 @@ export function routeForNotification(data: unknown): string | null {
       : '/learning';
   }
 
+  // Due flashcards are one deck, not one card, so the deck is where it goes.
+  if (type === 'learning_cards') return '/learning/cards';
+
   if (DIGEST_TYPES.includes(type)) {
     const roadmapId = str(payload.roadmapId);
     const topicId = str(payload.topicId);

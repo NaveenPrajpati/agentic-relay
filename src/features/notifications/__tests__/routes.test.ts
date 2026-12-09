@@ -33,6 +33,10 @@ describe('learning notifications', () => {
     expect(routeForNotification({ type: 'learning_review' })).toBe('/learning');
   });
 
+  it('learning_cards opens the flashcard deck', () => {
+    expect(routeForNotification({ type: 'learning_cards' })).toBe('/learning/cards');
+  });
+
   it('falls back to the archive when the payload cannot address a topic', () => {
     // The topic route needs both ids. Without them the archive is the only
     // destination that resolves — and `?roadmapId=undefined` is a filter that

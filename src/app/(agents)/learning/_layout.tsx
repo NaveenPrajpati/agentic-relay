@@ -49,6 +49,7 @@ export default function LearningLayout() {
                 the section that is. It carries its own back control. */}
             <Stack.Screen name="[id]/[topicId]" options={{ title: 'Topic' }} />
             <Stack.Screen name="practice" options={{ title: 'Practice' }} />
+            <Stack.Screen name="cards" options={{ title: 'Flashcards' }} />
             <Stack.Screen name="quiz" />
             <Stack.Screen name="notes" options={{ title: 'My notes' }} />
             <Stack.Screen name="digests" options={{}} />

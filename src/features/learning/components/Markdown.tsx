@@ -68,7 +68,39 @@ function markdownStyle(c: Colors, body: Body): MarkdownStyle {
       marginBottom: 4,
     },
     blockquote: { color: c.inkSoft, borderColor: c.primary, borderWidth: 3, gapWidth: 8 },
+    // Maths is drawn by the native LaTeX engine, which paints black unless told
+    // otherwise — invisible on the dark theme, for the same reason the body text
+    // above once was. Inline maths takes the colour of the sentence around it.
+    inlineMath: { color: body.color },
+    math: {
+      color: c.ink,
+      fontSize: body.fontSize + 2,
+      marginTop: 4,
+      marginBottom: 6,
+      textAlign: 'center',
+    },
   };
+}
+
+/**
+ * Whether `markdown` holds display maths (`$$…$$`).
+ *
+ * Inline `$…$` renders in either renderer; display maths only in the GitHub one.
+ * That renderer lays out by block rather than as one text view, which is a
+ * visible change for every message — so it is used only where there is display
+ * maths to draw, and everything else renders exactly as it did.
+ */
+export function hasDisplayMath(markdown: string): boolean {
+  return /\$\$[\s\S]+?\$\$/.test(markdown);
+}
+
+/** The renderer for this text, as props — native only, because the web
+ *  renderer forwards unknown props onto its <div>. */
+function flavorProps(markdown: string, streaming?: boolean) {
+  if (Platform.OS === 'web') return {};
+  // Never mid-stream: the GitHub renderer has no tail animation, and switching
+  // renderer as each token lands would re-lay the whole reply out every time.
+  return { flavor: !streaming && hasDisplayMath(markdown) ? 'github' : 'commonmark' } as const;
 }
 
 /** The chat bubble: the tutor talking. */
@@ -101,6 +133,7 @@ export function ChatMarkdown({ markdown, streaming }: { markdown: string; stream
       markdown={markdown}
       markdownStyle={style}
       {...nativeOnlyProps}
+      {...flavorProps(markdown, streaming)}
       allowTrailingMargin={false}
       selectable
       onLinkPress={(e) => Linking.openURL(e.url).catch(() => {})}
@@ -126,6 +159,7 @@ export function DigestMarkdown({ markdown }: { markdown: string }) {
     <EnrichedMarkdownText
       markdown={markdown}
       markdownStyle={style}
+      {...flavorProps(markdown)}
       allowTrailingMargin={false}
       selectable
       onLinkPress={(e) => Linking.openURL(e.url).catch(() => {})}

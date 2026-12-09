@@ -73,6 +73,9 @@ export type TopicNode = {
   feynman_passed?: boolean;
   feynman_score?: number | null;
   feynman_at?: string | null;
+  /** A practice exercise on this topic passed its rubric, with the worked
+   *  solution still unopened. A record, not a gate. */
+  exercise_passed?: boolean;
 };
 
 export type Roadmap = {
@@ -557,6 +560,74 @@ export type CheckpointOutcome = {
   answers_revealed?: boolean;
 };
 
+/**
+ * A practice exercise: a task to produce an answer to — code, a worked problem,
+ * or a written application — graded against a short rubric. Optional; it gates
+ * nothing and a poor attempt costs nothing.
+ */
+export type ExerciseKind = 'code' | 'problem' | 'written';
+
+export type ExerciseVerdict = 'met' | 'partial' | 'missing';
+
+export type ExerciseResult = {
+  criteria: { criterion: string; verdict: ExerciseVerdict; comment: string }[];
+  feedback: string;
+  /** Met criteria count whole, partial half — computed from the verdicts. */
+  score: number;
+  pass_score: number;
+  passed: boolean;
+  /** False on a pass made after the solution was opened: graded, not recorded.
+   *  Only on a fresh submission; absent on the stored `last`. */
+  counted?: boolean;
+};
+
+export type Exercise = {
+  _id: string;
+  roadmapId: string;
+  topicId: string;
+  kind: ExerciseKind;
+  language?: string | null;
+  title: string;
+  /** Markdown. */
+  prompt: string;
+  rubric: string[];
+  pass_score: number;
+  passed: boolean;
+  revealed: boolean;
+  /** The worked solution — null until revealed. */
+  solution: string | null;
+  attempts: number;
+  last: ExerciseResult | null;
+  /** The last answer submitted, to put back in the box on reopening. */
+  draft: string | null;
+};
+
+/** How a flashcard went. Each moves the card's ease and interval differently;
+ *  `again` brings it back within the session. */
+export type CardRating = 'again' | 'hard' | 'good' | 'easy';
+
+/**
+ * One fact, on its own review schedule. Made from a lesson once it has been
+ * read, or from a missed question once its answer has been shown — never
+ * before, so a card never spoils anything.
+ */
+export type Flashcard = {
+  _id: string;
+  roadmapId?: string | null;
+  topicId?: string | null;
+  topicTitle?: string | null;
+  /** Markdown, maths included. */
+  front: string;
+  back: string;
+  source?: 'lesson' | 'miss' | null;
+  due_at: string;
+  reps: number;
+  lapses: number;
+  /** What each rating would schedule — "10m", "3d" — computed server-side so
+   *  the buttons never disagree with what actually happens. */
+  preview: Record<CardRating, string>;
+};
+
 /** A completed topic whose spaced-repetition review has come due. */
 export type DueReview = {
   roadmapId: string;
@@ -602,6 +673,8 @@ export type LearningStats = {
   streak_days: number;
   /** Completed topics whose spaced-repetition review has come due. */
   reviews_due: number;
+  /** Flashcards due now. Absent from servers that predate cards. */
+  cards_due?: number;
   /** Lifetime mean across every attempt ever. Kept for shipped clients, but
    *  `mastery` is the signal worth showing — this one barely moves once there's
    *  any history, and counts week-one failures as evidence about today. */
